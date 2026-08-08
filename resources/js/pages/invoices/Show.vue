@@ -23,6 +23,7 @@ const props = defineProps<{
     invoice: Invoice;
     email_defaults: InvoiceEmailDefaults | null;
     email_deliveries: InvoiceEmailDelivery[];
+    is_vat_payer: boolean;
 }>();
 const { t } = useI18n();
 const emailOpen = ref(false);
@@ -67,7 +68,9 @@ const issue = () =>
     router.post(
         props.invoice.document_type === 'credit_note'
             ? `/credit-notes/${props.invoice.id}/issue`
-            : `/invoices/${props.invoice.id}/issue`,
+            : props.invoice.document_type === 'proforma'
+              ? `/proformas/${props.invoice.id}/issue`
+              : `/invoices/${props.invoice.id}/issue`,
     );
 const paid = () =>
     router.post(`/invoices/${props.invoice.id}/mark-paid`, {
@@ -78,7 +81,9 @@ const destroy = () =>
     router.delete(
         props.invoice.document_type === 'credit_note'
             ? `/credit-notes/${props.invoice.id}`
-            : `/invoices/${props.invoice.id}`,
+            : props.invoice.document_type === 'proforma'
+              ? `/proformas/${props.invoice.id}`
+              : `/invoices/${props.invoice.id}`,
     );
 const clearErrors = (errors: Record<string, string>) => {
     Object.keys(errors).forEach((key) => delete errors[key]);
@@ -189,7 +194,10 @@ const sendEmail = () => {
     });
 };
 const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
-    delivery.sent_at ?? delivery.failed_at ?? delivery.queued_at;
+    delivery.sent_at ??
+    delivery.failed_at ??
+    delivery.cancelled_at ??
+    delivery.queued_at;
 const openCancellation = () => {
     cancellationForm.reason = '';
     clearErrors(cancellationErrors);
@@ -225,7 +233,9 @@ const cancelInvoice = () => {
             invoice.number ??
             (invoice.document_type === 'credit_note'
                 ? t('corrections.credit_note_draft')
-                : t('invoices.draft'))
+                : invoice.document_type === 'proforma'
+                  ? t('proformas.draft')
+                  : t('invoices.draft'))
         "
     >
         <div class="flex h-full flex-col gap-6 overflow-y-auto pb-8">
@@ -234,7 +244,9 @@ const cancelInvoice = () => {
                     invoice.number ??
                     (invoice.document_type === 'credit_note'
                         ? t('corrections.credit_note_draft')
-                        : t('invoices.draft'))
+                        : invoice.document_type === 'proforma'
+                          ? t('proformas.draft')
+                          : t('invoices.draft'))
                 "
                 :description="invoice.client_name"
             >
@@ -247,7 +259,9 @@ const cancelInvoice = () => {
                         :href="
                             invoice.document_type === 'credit_note'
                                 ? `/credit-notes/${invoice.id}/edit`
-                                : `/invoices/${invoice.id}/edit`
+                                : invoice.document_type === 'proforma'
+                                  ? `/proformas/${invoice.id}/edit`
+                                  : `/invoices/${invoice.id}/edit`
                         "
                         class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
                     >
@@ -276,7 +290,11 @@ const cancelInvoice = () => {
                     </button>
                     <button
                         v-if="
-                            invoice.document_type === 'invoice' &&
+                            invoice.document_type !== 'credit_note' &&
+                            !(
+                                invoice.document_type === 'proforma' &&
+                                invoice.final_invoice_id
+                            ) &&
                             (invoice.status === 'issued' ||
                                 invoice.status === 'paid')
                         "
@@ -288,7 +306,11 @@ const cancelInvoice = () => {
                     <button
                         v-if="
                             invoice.status === 'issued' &&
-                            invoice.document_type === 'invoice' &&
+                            invoice.document_type !== 'credit_note' &&
+                            !(
+                                invoice.document_type === 'proforma' &&
+                                invoice.final_invoice_id
+                            ) &&
                             invoice.payment_summary?.amount_due !== '0.00'
                         "
                         class="rounded-xl bg-primary px-4 py-2 text-xs text-white"
@@ -303,6 +325,20 @@ const cancelInvoice = () => {
                     >
                         {{ t('invoices.undo_payment') }}
                     </button>
+                    <Link
+                        v-if="
+                            invoice.document_type === 'proforma' &&
+                            (invoice.status === 'issued' ||
+                                invoice.status === 'paid') &&
+                            !invoice.final_invoice_id &&
+                            Number(invoice.payment_summary?.amount_paid ?? 0) >
+                                0
+                        "
+                        :href="'/proformas/' + invoice.id + '/convert'"
+                        class="rounded-xl bg-primary px-4 py-2 text-xs text-white"
+                    >
+                        {{ t('proformas.convert') }}
+                    </Link>
                     <Link
                         v-if="
                             invoice.document_type === 'invoice' &&
@@ -323,6 +359,43 @@ const cancelInvoice = () => {
                     </button>
                 </template>
             </PageHeader>
+
+            <Card
+                v-if="invoice.document_type === 'proforma'"
+                class="border-amber-300 bg-amber-50 text-sm text-amber-900"
+            >
+                <strong>{{ t('proformas.not_tax_document') }}</strong>
+                <p class="mt-1">{{ t('proformas.informational_vat') }}</p>
+                <p v-if="is_vat_payer" class="mt-2 font-semibold">
+                    {{ t('proformas.vat_compliance_warning') }}
+                </p>
+            </Card>
+
+            <Card v-if="invoice.source_proforma_id || invoice.final_invoice_id">
+                <h2 class="font-heading text-lg font-bold">
+                    {{ t('proformas.document_relationship') }}
+                </h2>
+                <div class="mt-3 flex flex-wrap gap-4 text-sm">
+                    <Link
+                        v-if="invoice.source_proforma_id"
+                        :href="'/invoices/' + invoice.source_proforma_id"
+                        class="font-semibold text-primary"
+                    >
+                        {{ t('proformas.source') }}:
+                        {{ invoice.source_proforma_number }}
+                    </Link>
+                    <Link
+                        v-if="invoice.final_invoice_id"
+                        :href="'/invoices/' + invoice.final_invoice_id"
+                        class="font-semibold text-primary"
+                    >
+                        {{ t('proformas.final') }}:
+                        {{
+                            invoice.final_invoice_number ?? t('invoices.draft')
+                        }}
+                    </Link>
+                </div>
+            </Card>
 
             <Card>
                 <dl class="grid gap-4 text-sm sm:grid-cols-3">
@@ -390,7 +463,13 @@ const cancelInvoice = () => {
 
             <Card v-if="invoice.status === 'cancelled'">
                 <h2 class="font-heading text-lg font-bold text-error-red">
-                    {{ t('corrections.cancelled_invoice') }}
+                    {{
+                        t(
+                            invoice.document_type === 'proforma'
+                                ? 'proformas.cancelled'
+                                : 'corrections.cancelled_invoice',
+                        )
+                    }}
                 </h2>
                 <p class="mt-2 text-sm">{{ invoice.cancellation_reason }}</p>
                 <p class="mt-1 text-xs text-on-surface-variant">
@@ -446,7 +525,7 @@ const cancelInvoice = () => {
                         {{ t(`status.${invoice.payment_summary!.state}`) }}
                     </StatusBadge>
                 </div>
-                <dl class="grid gap-4 text-sm sm:grid-cols-5">
+                <dl class="grid gap-4 text-sm sm:grid-cols-6">
                     <div>
                         <dt class="text-xs text-on-surface-variant">
                             {{ t('invoices.total') }}
@@ -464,6 +543,19 @@ const cancelInvoice = () => {
                         <dd class="font-semibold">
                             {{
                                 money(invoice.payment_summary!.credited_amount)
+                            }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('proformas.advance_applied') }}
+                        </dt>
+                        <dd class="font-semibold">
+                            {{
+                                money(
+                                    invoice.payment_summary!
+                                        .advance_applied_amount,
+                                )
                             }}
                         </dd>
                     </div>
@@ -515,7 +607,16 @@ const cancelInvoice = () => {
                             {{ t('payments.history_description') }}
                         </p>
                     </div>
-                    <Button class="shrink-0" @click="openPayment">
+                    <Button
+                        v-if="
+                            !(
+                                invoice.document_type === 'proforma' &&
+                                invoice.final_invoice_id
+                            )
+                        "
+                        class="shrink-0"
+                        @click="openPayment"
+                    >
                         {{ t('payments.add') }}
                     </Button>
                 </div>
@@ -579,8 +680,16 @@ const cancelInvoice = () => {
                                 {{ t('payments.reversed_by') }}:
                                 {{ payment.reversed_by }}
                             </div>
+                            <p
+                                v-if="payment.allocated"
+                                class="mt-2 font-semibold text-on-surface"
+                            >
+                                {{ t('proformas.payment_allocated') }}
+                            </p>
                             <Button
-                                v-if="!payment.reversed_at"
+                                v-if="
+                                    !payment.reversed_at && !payment.allocated
+                                "
                                 class="mt-2 border-outline-glass bg-white text-error-red shadow-none"
                                 @click="openReversal(payment)"
                             >
@@ -702,6 +811,12 @@ const cancelInvoice = () => {
                     <p class="mt-1 text-xs text-on-surface-variant">
                         {{ t('payments.add_description') }}
                     </p>
+                </div>
+                <div
+                    v-if="invoice.document_type === 'proforma' && is_vat_payer"
+                    class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"
+                >
+                    {{ t('proformas.vat_compliance_warning') }}
                 </div>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
@@ -938,7 +1053,9 @@ const cancelInvoice = () => {
                         {{
                             invoice.document_type === 'credit_note'
                                 ? 'credit-note'
-                                : 'invoice'
+                                : invoice.document_type === 'proforma'
+                                  ? 'proforma'
+                                  : 'invoice'
                         }}-{{ invoice.number }}.pdf · application/pdf
                     </div>
                 </div>
@@ -976,7 +1093,13 @@ const cancelInvoice = () => {
                         {{ t('corrections.cancel_invoice') }}
                     </h2>
                     <p class="mt-1 text-xs text-on-surface-variant">
-                        {{ t('corrections.cancel_description') }}
+                        {{
+                            t(
+                                invoice.document_type === 'proforma'
+                                    ? 'proformas.cancel_description'
+                                    : 'corrections.cancel_description',
+                            )
+                        }}
                     </p>
                 </div>
                 <div>

@@ -29,17 +29,26 @@ class InvoiceCancellationService
                 Invoice::query()->where('company_id', $company->getKey())->whereKey($invoice->getKey())->lockForUpdate()->firstOrFail(),
                 Invoice::class,
             );
-            if ($locked->getDocumentType() !== InvoiceDocumentTypeEnum::INVOICE || $locked->getStatus() !== InvoiceStatusEnum::ISSUED) {
+            if (!\in_array($locked->getDocumentType(), [InvoiceDocumentTypeEnum::INVOICE, InvoiceDocumentTypeEnum::PROFORMA], true) ||
+                $locked->getStatus() !== InvoiceStatusEnum::ISSUED) {
                 throw new ConflictHttpException('Only active issued invoices may be cancelled internally.');
             }
             if (\mb_trim($reason) === '') { throw new ConflictHttpException('Cancellation reason is required.'); }
             if (InvoicePayment::query()->where('company_id', $company->getKey())->where('invoice_id', $locked->getKey())->whereNull('reversed_at')->exists()) {
                 throw new ConflictHttpException('An invoice with payments cannot be cancelled internally.');
             }
-            if (Invoice::query()->where('company_id', $company->getKey())->where('corrected_invoice_id', $locked->getKey())->exists()) {
+            if ($locked->advanceAllocations()->exists()) {
+                throw new ConflictHttpException('An invoice with an applied advance cannot be cancelled internally.');
+            }
+            if ($locked->getDocumentType() === InvoiceDocumentTypeEnum::INVOICE &&
+                Invoice::query()->where('company_id', $company->getKey())->where('corrected_invoice_id', $locked->getKey())->exists()) {
                 throw new ConflictHttpException('An invoice with credit notes cannot be cancelled internally.');
             }
-            if (InvoiceEmailDelivery::query()->where('company_id', $company->getKey())->where('invoice_id', $locked->getKey())
+            if ($locked->getDocumentType() === InvoiceDocumentTypeEnum::PROFORMA && $locked->finalInvoices()->exists()) {
+                throw new ConflictHttpException('A proforma with a final invoice cannot be cancelled.');
+            }
+            if ($locked->getDocumentType() === InvoiceDocumentTypeEnum::INVOICE && InvoiceEmailDelivery::query()
+                ->where('company_id', $company->getKey())->where('invoice_id', $locked->getKey())
                 ->whereIn('status', [InvoiceEmailStatusEnum::QUEUED->value, InvoiceEmailStatusEnum::SENT->value])->exists()) {
                 throw new ConflictHttpException('An emailed invoice cannot be cancelled internally.');
             }
@@ -50,6 +59,15 @@ class InvoiceCancellationService
                 'cancelled_by_user_id' => $user->getKey(),
                 'cancellation_reason' => $reason,
             ]);
+            if ($locked->getDocumentType() === InvoiceDocumentTypeEnum::PROFORMA) {
+                InvoiceEmailDelivery::query()->where('company_id', $company->getKey())
+                    ->where('invoice_id', $locked->getKey())
+                    ->where('status', InvoiceEmailStatusEnum::QUEUED->value)
+                    ->update([
+                        'status' => InvoiceEmailStatusEnum::CANCELLED->value,
+                        'cancelled_at' => Carbon::now(),
+                    ]);
+            }
 
             return Typer::assertInstance($locked->refresh(), Invoice::class);
         }, 5);
@@ -60,10 +78,18 @@ class InvoiceCancellationService
      */
     public function canCancel(Invoice $invoice): bool
     {
-        return $invoice->getDocumentType() === InvoiceDocumentTypeEnum::INVOICE &&
-            $invoice->getStatus() === InvoiceStatusEnum::ISSUED &&
-            !InvoicePayment::query()->where('company_id', $invoice->getCompanyId())->where('invoice_id', $invoice->getKey())->whereNull('reversed_at')->exists() &&
-            !Invoice::query()->where('company_id', $invoice->getCompanyId())->where('corrected_invoice_id', $invoice->getKey())->exists() &&
+        if (!\in_array($invoice->getDocumentType(), [InvoiceDocumentTypeEnum::INVOICE, InvoiceDocumentTypeEnum::PROFORMA], true) ||
+            $invoice->getStatus() !== InvoiceStatusEnum::ISSUED ||
+            InvoicePayment::query()->where('company_id', $invoice->getCompanyId())
+                ->where('invoice_id', $invoice->getKey())->whereNull('reversed_at')->exists() ||
+            $invoice->advanceAllocations()->exists()) {
+            return false;
+        }
+        if ($invoice->getDocumentType() === InvoiceDocumentTypeEnum::PROFORMA) {
+            return !$invoice->finalInvoices()->exists();
+        }
+
+        return !Invoice::query()->where('company_id', $invoice->getCompanyId())->where('corrected_invoice_id', $invoice->getKey())->exists() &&
             !InvoiceEmailDelivery::query()->where('company_id', $invoice->getCompanyId())->where('invoice_id', $invoice->getKey())
                 ->whereIn('status', [InvoiceEmailStatusEnum::QUEUED->value, InvoiceEmailStatusEnum::SENT->value])->exists();
     }

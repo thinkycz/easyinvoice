@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\InvoiceDocumentTypeEnum;
+use App\Enums\InvoiceSequenceTypeEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
-use App\Models\InvoiceSequence;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -126,18 +126,7 @@ class InvoiceCorrectionService
                 throw new ConflictHttpException('Credit note must contain a negative correction total.');
             }
 
-            $sequence = Typer::assertInstance(
-                InvoiceSequence::query()->firstOrCreate(
-                    ['company_id' => $company->getKey(), 'period' => $lockedCredit->getIssueDate()->format('Ym')],
-                    ['last_number' => 0],
-                ),
-                InvoiceSequence::class,
-            );
-            $sequence = Typer::assertInstance(InvoiceSequence::query()->whereKey($sequence->getKey())->lockForUpdate()->firstOrFail(), InvoiceSequence::class);
-            $next = $sequence->getLastNumber() + 1;
-            if ($next > 999) { throw new ConflictHttpException('The monthly invoice sequence is exhausted.'); }
-            $number = $lockedCredit->getIssueDate()->format('ym') . \mb_str_pad((string) $next, 3, '0', \STR_PAD_LEFT);
-            $sequence->update(['last_number' => $next]);
+            $number = (new InvoiceNumberService())->allocate($company, $lockedCredit->getIssueDate(), InvoiceSequenceTypeEnum::OFFICIAL);
             $lockedCredit->update([
                 'number' => $number,
                 'variable_symbol' => $number,

@@ -79,6 +79,9 @@ class InvoiceDraftService
             if ($locked->getDocumentType() !== InvoiceDocumentTypeEnum::INVOICE || $locked->getStatus() !== InvoiceStatusEnum::DRAFT) {
                 throw new ConflictHttpException('Only draft invoices may be edited.');
             }
+            if ($locked->getSourceProformaId() !== null && $locked->getClientId() !== $client->getKey()) {
+                throw new ConflictHttpException('A converted final invoice must retain its proforma client.');
+            }
 
             $calculation = (new InvoiceCalculatorService())->calculate($items, $company->isVatPayer());
             $locked->update([

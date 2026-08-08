@@ -10,6 +10,7 @@ use App\Enums\InvoicePaymentStateEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Company;
 use App\Models\Invoice;
+use App\Models\InvoiceAdvanceAllocation;
 use App\Models\InvoicePayment;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -89,6 +90,9 @@ class InvoicePaymentService
                 InvoicePayment::class,
             );
             if ($lockedPayment->getReversedAt() !== null) { throw new ConflictHttpException('Payment is already reversed.'); }
+            if ($lockedPayment->advanceAllocations()->exists()) {
+                throw new ConflictHttpException('A payment allocated to a final invoice cannot be reversed.');
+            }
 
             $lockedPayment->update([
                 'reversed_at' => Carbon::now(), 'reversed_by_user_id' => $user->getKey(), 'reversal_reason' => $reason,
@@ -113,6 +117,9 @@ class InvoicePaymentService
             if ($payment->getSource() !== InvoicePaymentSourceEnum::MARK_PAID) {
                 throw new ConflictHttpException('Undo payment is available only for a shortcut payment.');
             }
+            if ($payment->advanceAllocations()->exists()) {
+                throw new ConflictHttpException('A payment allocated to a final invoice cannot be reversed.');
+            }
             $payment->update([
                 'reversed_at' => Carbon::now(), 'reversed_by_user_id' => $user->getKey(),
                 'reversal_reason' => Typer::assertString(\__('Payment reversed with invoice shortcut.')),
@@ -126,21 +133,23 @@ class InvoicePaymentService
     /**
      * Calculate active settlement totals for one invoice.
      *
-     * @return array{original_amount:string,credited_amount:string,adjusted_amount:string,amount_paid:string,amount_due:string,overpaid_amount:string,state:string,can_undo_mark_paid:bool}
+     * @return array{original_amount:string,credited_amount:string,adjusted_amount:string,advance_applied_amount:string,amount_paid:string,amount_covered:string,amount_due:string,overpaid_amount:string,state:string,can_undo_mark_paid:bool}
      */
     public function summary(Invoice $invoice): array
     {
         $totalCents = $this->toCents($invoice->getTotalWithVat());
         $creditedCents = $this->creditedCents($invoice);
         $adjustedCents = \max($totalCents - $creditedCents, 0);
+        $advanceCents = $this->advanceAppliedCents($invoice);
         $active = InvoicePayment::query()->where('company_id', $invoice->getCompanyId())
             ->where('invoice_id', $invoice->getKey())->whereNull('reversed_at')->orderBy('paid_on')->orderBy('id')->get();
         $paidCents = 0;
         foreach ($active as $payment) { $paidCents += $this->toCents($payment->getAmount()); }
+        $coveredCents = $advanceCents + $paidCents;
         $state = match (true) {
-            $paidCents === 0 && $adjustedCents > 0 => InvoicePaymentStateEnum::UNPAID,
-            $paidCents < $adjustedCents => InvoicePaymentStateEnum::PARTIAL,
-            $paidCents === $adjustedCents => InvoicePaymentStateEnum::SETTLED,
+            $coveredCents === 0 && $adjustedCents > 0 => InvoicePaymentStateEnum::UNPAID,
+            $coveredCents < $adjustedCents => InvoicePaymentStateEnum::PARTIAL,
+            $coveredCents === $adjustedCents => InvoicePaymentStateEnum::SETTLED,
             default => InvoicePaymentStateEnum::OVERPAID,
         };
         $sole = $active->count() === 1 ? Typer::assertInstance($active->first(), InvoicePayment::class) : null;
@@ -149,18 +158,20 @@ class InvoicePaymentService
             'original_amount' => $this->formatCents($totalCents),
             'credited_amount' => $this->formatCents($creditedCents),
             'adjusted_amount' => $this->formatCents($adjustedCents),
+            'advance_applied_amount' => $this->formatCents($advanceCents),
             'amount_paid' => $this->formatCents($paidCents),
-            'amount_due' => $this->formatCents(\max($adjustedCents - $paidCents, 0)),
-            'overpaid_amount' => $this->formatCents(\max($paidCents - $adjustedCents, 0)),
+            'amount_covered' => $this->formatCents($coveredCents),
+            'amount_due' => $this->formatCents(\max($adjustedCents - $coveredCents, 0)),
+            'overpaid_amount' => $this->formatCents(\max($coveredCents - $adjustedCents, 0)),
             'state' => $state->value,
-            'can_undo_mark_paid' => $sole?->getSource() === InvoicePaymentSourceEnum::MARK_PAID,
+            'can_undo_mark_paid' => $advanceCents === 0 && $sole?->getSource() === InvoicePaymentSourceEnum::MARK_PAID,
         ];
     }
 
     /**
      * Return newest-first payment audit history.
      *
-     * @return list<array{id:int,amount:string,paid_on:string,source:string,variable_symbol:string|null,reference:string|null,note:string|null,reversed_at:string|null,reversal_reason:string|null,recorded_by:string,reversed_by:string|null}>
+     * @return list<array{id:int,amount:string,paid_on:string,source:string,variable_symbol:string|null,reference:string|null,note:string|null,reversed_at:string|null,reversal_reason:string|null,allocated:bool,recorded_by:string,reversed_by:string|null}>
      */
     public function history(Invoice $invoice): array
     {
@@ -175,6 +186,7 @@ class InvoicePaymentService
                 'source' => $payment->getSource()->value, 'variable_symbol' => $payment->getVariableSymbol(),
                 'reference' => $payment->getReference(), 'note' => $payment->getNote(),
                 'reversed_at' => $payment->getReversedAt()?->toJSON(), 'reversal_reason' => $payment->getReversalReason(),
+                'allocated' => $payment->advanceAllocations()->exists(),
                 'recorded_by' => $recordedBy->getEmail(), 'reversed_by' => $reversedBy?->getEmail(),
             ];
         }
@@ -190,17 +202,9 @@ class InvoicePaymentService
     public function outstandingTotal(Builder $query): string
     {
         $invoices = $query->get();
-        $ids = $invoices->map(static fn(Invoice $invoice): int => $invoice->getKey())->all();
-        $paidByInvoice = [];
-        if ($ids !== []) {
-            $payments = InvoicePayment::query()->whereIn('invoice_id', $ids)->whereNull('reversed_at')->get();
-            foreach ($payments as $payment) {
-                $paidByInvoice[$payment->getInvoiceId()] = ($paidByInvoice[$payment->getInvoiceId()] ?? 0) + $this->toCents($payment->getAmount());
-            }
-        }
         $outstandingCents = 0;
         foreach ($invoices as $invoice) {
-            $outstandingCents += \max($this->adjustedTotalCents($invoice) - ($paidByInvoice[$invoice->getKey()] ?? 0), 0);
+            $outstandingCents += $this->toCents($this->summary($invoice)['amount_due']);
         }
 
         return $this->formatCents($outstandingCents);
@@ -230,9 +234,13 @@ class InvoicePaymentService
      */
     protected function assertPayable(Invoice $invoice): void
     {
-        if ($invoice->getDocumentType() !== InvoiceDocumentTypeEnum::INVOICE ||
+        if (!\in_array($invoice->getDocumentType(), [InvoiceDocumentTypeEnum::INVOICE, InvoiceDocumentTypeEnum::PROFORMA], true) ||
             !\in_array($invoice->getStatus(), [InvoiceStatusEnum::ISSUED, InvoiceStatusEnum::PAID], true)) {
             throw new ConflictHttpException('Only issued or paid invoices accept payments.');
+        }
+        if ($invoice->getDocumentType() === InvoiceDocumentTypeEnum::PROFORMA &&
+            $invoice->finalInvoices()->whereIn('status', [InvoiceStatusEnum::ISSUED->value, InvoiceStatusEnum::PAID->value])->exists()) {
+            throw new ConflictHttpException('Payments must be recorded on the issued final invoice.');
         }
     }
 
@@ -242,13 +250,30 @@ class InvoicePaymentService
     protected function synchronize(Invoice $invoice): void
     {
         $totalCents = $this->adjustedTotalCents($invoice);
-        $paidCents = 0;
+        $coveredCents = 0;
         $settledOn = null;
+        $events = [];
+        $allocations = InvoiceAdvanceAllocation::query()
+            ->where('company_id', $invoice->getCompanyId())->where('final_invoice_id', $invoice->getKey())->get();
+        foreach ($allocations as $allocation) {
+            $payment = Typer::assertInstance($allocation->invoicePayment()->firstOrFail(), InvoicePayment::class);
+            $events[] = [
+                'date' => $payment->getPaidOn()->toDateString(), 'order' => 'a-' . $payment->getKey(),
+                'amount' => $this->toCents($allocation->getAmount()),
+            ];
+        }
         $payments = InvoicePayment::query()->where('company_id', $invoice->getCompanyId())
             ->where('invoice_id', $invoice->getKey())->whereNull('reversed_at')->orderBy('paid_on')->orderBy('id')->get();
         foreach ($payments as $payment) {
-            $paidCents += $this->toCents($payment->getAmount());
-            if ($settledOn === null && $paidCents >= $totalCents) { $settledOn = $payment->getPaidOn()->toDateString(); }
+            $events[] = [
+                'date' => $payment->getPaidOn()->toDateString(), 'order' => 'p-' . $payment->getKey(),
+                'amount' => $this->toCents($payment->getAmount()),
+            ];
+        }
+        \usort($events, static fn(array $left, array $right): int => [$left['date'], $left['order']] <=> [$right['date'], $right['order']]);
+        foreach ($events as $event) {
+            $coveredCents += Typer::assertInt($event['amount']);
+            if ($settledOn === null && $coveredCents >= $totalCents) { $settledOn = Typer::assertString($event['date']); }
         }
         $invoice->update([
             'status' => $settledOn === null ? InvoiceStatusEnum::ISSUED->value : InvoiceStatusEnum::PAID->value,
@@ -262,6 +287,19 @@ class InvoicePaymentService
     protected function adjustedTotalCents(Invoice $invoice): int
     {
         return \max($this->toCents($invoice->getTotalWithVat()) - $this->creditedCents($invoice), 0);
+    }
+
+    /**
+     * Sum persisted allocations applied to one final invoice.
+     */
+    protected function advanceAppliedCents(Invoice $invoice): int
+    {
+        $allocated = 0;
+        $allocations = InvoiceAdvanceAllocation::query()
+            ->where('company_id', $invoice->getCompanyId())->where('final_invoice_id', $invoice->getKey())->get();
+        foreach ($allocations as $allocation) { $allocated += $this->toCents($allocation->getAmount()); }
+
+        return $allocated;
     }
 
     /**

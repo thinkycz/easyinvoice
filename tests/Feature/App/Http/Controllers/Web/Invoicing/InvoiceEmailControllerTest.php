@@ -147,6 +147,40 @@ use Thinkycz\LaravelCore\Support\Typer;
         ->and($mail->rawAttachments[0]['data'])->toStartWith('%PDF-');
 });
 
+\test('proforma email uses Czech defaults and immutable proforma attachment naming', function (): void {
+    Storage::fake('private');
+    $user = Typer::assertInstance(UserFactory::new()->createOne(), User::class);
+    $company = Typer::assertInstance(CompanyFactory::new()->createOne(), Company::class);
+    $client = Typer::assertInstance(ClientFactory::new()->createOne(['company_id' => $company->getKey()]), Client::class);
+    $proforma = Typer::assertInstance(InvoiceFactory::new()->createOne([
+        'company_id' => $company->getKey(),
+        'client_id' => $client->getKey(),
+        'created_by' => $user->getKey(),
+        'number' => '92608001',
+        'variable_symbol' => '92608001',
+        'document_type' => InvoiceDocumentTypeEnum::PROFORMA->value,
+        'tax_date' => null,
+        'status' => InvoiceStatusEnum::ISSUED->value,
+        'total_with_vat' => '121.00',
+        'company_snapshot' => ['legal_name' => 'Issuer', 'is_vat_payer' => true],
+        'client_snapshot' => ['name' => 'Client', 'email' => 'client@example.test'],
+        'bank_snapshot' => [],
+        'issued_at' => '2026-08-09 10:00:00',
+    ]), Invoice::class);
+    $defaults = (new InvoiceEmailService())->defaults($proforma);
+    $delivery = Typer::assertInstance(InvoiceEmailDeliveryFactory::new()->createOne([
+        'company_id' => $company->getKey(),
+        'invoice_id' => $proforma->getKey(),
+        'sent_by_user_id' => $user->getKey(),
+    ]), InvoiceEmailDelivery::class);
+    $mail = (new InvoiceEmailNotification($delivery->getKey()))->toMail(new AnonymousNotifiable());
+
+    \expect($defaults['subject'])->toBe('Zálohová faktura 92608001 – Issuer')
+        ->and($defaults['body'])->toContain('není daňový doklad')
+        ->and($mail->rawAttachments[0]['name'])->toBe('proforma-92608001.pdf')
+        ->and($mail->rawAttachments[0]['data'])->toStartWith('%PDF-');
+});
+
 \test('invoice email requires one valid recipient subject and message', function (): void {
     Notification::fake();
     $user = Typer::assertInstance(UserFactory::new()->createOne(), User::class);

@@ -24,10 +24,12 @@
 - UI translations remain synchronized across Czech, English, and Slovak; MVP PDFs are Czech-only.
 - Credit notes are separate numbered corrective documents linked to the original invoice and corrected lines; internal cancellation is an audited operational state, not a substitute for a corrective tax document.
 - Issued credit notes reduce the original invoice's settlement basis without rewriting its immutable PDF or payment history.
+- Proformas are non-tax payment requests with their own numeric `9YYMMNNN` sequence and may produce one linked final invoice after a positive payment.
+- Final invoices allocate existing proforma payments instead of duplicating ledger rows; automatic tax documents for received advances remain a later VAT-compliance slice.
 
 ## Deferred
 
-Legacy import, multiple-company UI, membership roles, custom numbering, ARES/VIES, foreign currencies and tax modes, proformas and advance invoices, banking, recurring billing, purchases, tax/reporting, CRM, documents, and auxiliary modules.
+Legacy import, multiple-company UI, membership roles, custom numbering, ARES/VIES, foreign currencies and tax modes, automatic tax documents for received advances, banking, recurring billing, purchases, tax/reporting, CRM, documents, and auxiliary modules.
 
 ## Tooling Gap
 

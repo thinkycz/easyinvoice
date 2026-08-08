@@ -12,6 +12,8 @@ enum InvoiceEmailStatusEnum: string
 
     case FAILED = 'failed';
 
+    case CANCELLED = 'cancelled';
+
     /**
      * Return scalar values for validation and transport contracts.
      *

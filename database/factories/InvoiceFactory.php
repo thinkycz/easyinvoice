@@ -40,6 +40,8 @@ class InvoiceFactory extends Factory
             'status' => InvoiceStatusEnum::DRAFT->value,
             'document_type' => InvoiceDocumentTypeEnum::INVOICE->value,
             'corrected_invoice_id' => null,
+            'source_proforma_id' => null,
+            'advance_applied_amount' => '0.00',
             'correction_reason' => null,
             'correction_date' => null,
             'company_snapshot' => null,

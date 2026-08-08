@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Enums\InvoicePaymentSourceEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Thinkycz\LaravelCore\Models\BaseModel;
 
@@ -115,6 +116,11 @@ class InvoicePayment extends BaseModel
      * @return BelongsTo<User, $this>
      */
     public function reversedByUser(): BelongsTo { return $this->belongsTo(User::class, 'reversed_by_user_id'); }
+
+    /**
+     * @return HasMany<InvoiceAdvanceAllocation, $this>
+     */
+    public function advanceAllocations(): HasMany { return $this->hasMany(InvoiceAdvanceAllocation::class); }
 
     /**
      * Get attribute casts.

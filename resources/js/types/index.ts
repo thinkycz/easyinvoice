@@ -73,7 +73,9 @@ export interface InvoicePaymentSummary {
     original_amount: string;
     credited_amount: string;
     adjusted_amount: string;
+    advance_applied_amount: string;
     amount_paid: string;
+    amount_covered: string;
     amount_due: string;
     overpaid_amount: string;
     state: InvoicePaymentState;
@@ -90,6 +92,7 @@ export interface InvoicePayment {
     note: string | null;
     reversed_at: string | null;
     reversal_reason: string | null;
+    allocated: boolean;
     recorded_by: string;
     reversed_by: string | null;
 }
@@ -103,7 +106,7 @@ export interface Invoice {
     number: string | null;
     variable_symbol: string | null;
     issue_date: string;
-    tax_date: string;
+    tax_date: string | null;
     due_date: string | null;
     currency: 'CZK';
     notes: string | null;
@@ -111,7 +114,12 @@ export interface Invoice {
     total_vat: string;
     total_with_vat: string;
     status: 'draft' | 'issued' | 'paid' | 'cancelled';
-    document_type: 'invoice' | 'credit_note';
+    document_type: 'invoice' | 'credit_note' | 'proforma';
+    source_proforma_id: number | null;
+    source_proforma_number: string | null;
+    final_invoice_id: number | null;
+    final_invoice_number: string | null;
+    advance_applied_amount: string;
     corrected_invoice_id: number | null;
     corrected_invoice_number: string | null;
     correction_reason: string | null;
@@ -126,6 +134,15 @@ export interface Invoice {
     items?: InvoiceItem[];
     payments?: InvoicePayment[];
     credit_notes?: InvoiceCreditNoteLink[];
+    advance_allocations?: InvoiceAdvanceAllocation[];
+}
+
+export interface InvoiceAdvanceAllocation {
+    id: number;
+    amount: string;
+    proforma_id: number;
+    payment_id: number;
+    paid_on: string;
 }
 
 export interface InvoiceCreditNoteLink {
@@ -136,7 +153,7 @@ export interface InvoiceCreditNoteLink {
     total_with_vat: string;
 }
 
-export type InvoiceEmailStatus = 'queued' | 'sent' | 'failed';
+export type InvoiceEmailStatus = 'queued' | 'sent' | 'failed' | 'cancelled';
 
 export interface InvoiceEmailDefaults {
     recipient: string;
@@ -152,6 +169,7 @@ export interface InvoiceEmailDelivery {
     queued_at: string;
     sent_at: string | null;
     failed_at: string | null;
+    cancelled_at: string | null;
     failure_summary: string | null;
     sent_by: string;
 }

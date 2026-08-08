@@ -152,7 +152,8 @@
             "month": "Vystavené tento mesiac",
             "unpaid": "Neuhradené",
             "overdue": "Po splatnosti",
-            "recent": "Posledné faktúry"
+            "recent": "Posledné faktúry",
+            "open_proformas": "Otvorené zálohové faktúry"
         }
     },
     "company": {
@@ -191,6 +192,23 @@
         "issue": "Vystaviť faktúru",
         "mark_paid": "Označiť ako uhradenú",
         "undo_payment": "Vrátiť úhradu"
+    },
+    "proformas": {
+        "new": "Nová zálohová faktúra",
+        "edit": "Upraviť zálohovú faktúru",
+        "draft": "Koncept zálohovej faktúry",
+        "convert": "Previesť na konečnú faktúru",
+        "create_final": "Vytvoriť konečný koncept",
+        "not_tax_document": "Táto zálohová faktúra nie je daňový doklad.",
+        "informational_vat": "Údaje o DPH sú informatívne, kým nevznikne konečný daňový doklad.",
+        "vat_compliance_warning": "Pri platiteľovi DPH môže prijatie zálohy vyžadovať samostatný daňový doklad. Táto verzia ho nevytvára.",
+        "document_relationship": "Vyúčtovanie zálohy",
+        "source": "Zdrojová zálohová faktúra",
+        "final": "Konečná faktúra",
+        "advance_applied": "Započítaná záloha",
+        "payment_allocated": "Započítané do konečnej faktúry",
+        "cancel_description": "Zálohovú faktúru možno stornovať aj po odoslaní, iba ak nemá aktívnu platbu ani prepojenú konečnú faktúru. Číslo, PDF a história zostanú zachované.",
+        "cancelled": "Stornovaná zálohová faktúra"
     },
     "payments": {
         "summary": "Prehľad platieb",
@@ -260,7 +278,8 @@
         "all_document_types": "Všetky typy dokladov",
         "document_type": {
             "invoice": "Faktúra",
-            "credit_note": "Opravný doklad"
+            "credit_note": "Opravný doklad",
+            "proforma": "Zálohová faktúra"
         }
     },
     "status": {

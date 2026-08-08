@@ -53,5 +53,13 @@
     "Credit note draft deleted.": "Koncept opravného dokladu byl smazán.",
     "Credit note issued.": "Opravný doklad byl vystaven.",
     "Opravný doklad :number – :company": "Opravný doklad :number – :company",
-    "Credit note email default body.": "Dobrý den,\n\nv příloze zasíláme opravný doklad č. :number k faktuře č. :original_number na částku :total CZK.\n\nS pozdravem\n:company"
+    "Credit note email default body.": "Dobrý den,\n\nv příloze zasíláme opravný doklad č. :number k faktuře č. :original_number na částku :total CZK.\n\nS pozdravem\n:company",
+    "Proforma draft created.": "Koncept zálohové faktury byl vytvořen.",
+    "Proforma draft updated.": "Koncept zálohové faktury byl upraven.",
+    "Proforma draft deleted.": "Koncept zálohové faktury byl smazán.",
+    "Proforma issued.": "Zálohová faktura byla vystavena.",
+    "Final invoice draft created.": "Koncept konečné faktury byl vytvořen.",
+    "Zálohová faktura :number – :company": "Zálohová faktura :number – :company",
+    "Proforma email default body.": "Dobrý den,\n\nv příloze zasíláme zálohovou fakturu č. :number na částku :total CZK se splatností :due_date. Zálohová faktura není daňový doklad.\n\nS pozdravem\n:company",
+    "Final invoice email default body.": "Dobrý den,\n\nv příloze zasíláme konečnou fakturu č. :number. Byla započtena záloha :advance CZK a zbývá uhradit :remaining CZK se splatností :due_date.\n\nS pozdravem\n:company"
 }

@@ -6,6 +6,7 @@ namespace App\Notifications;
 
 use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoiceEmailStatusEnum;
+use App\Enums\InvoiceStatusEnum;
 use App\Models\Invoice;
 use App\Models\InvoiceEmailDelivery;
 use App\Services\InvoicePdfService;
@@ -68,9 +69,32 @@ class InvoiceEmailNotification extends Notification implements ShouldQueueAfterC
             ->line($delivery->getBody())
             ->attachData(
                 Resolver::resolve(InvoicePdfService::class)->contents($invoice),
-                ($invoice->getDocumentType() === InvoiceDocumentTypeEnum::CREDIT_NOTE ? 'credit-note-' : 'invoice-') . $invoice->getNumber() . '.pdf',
+                match ($invoice->getDocumentType()) {
+                    InvoiceDocumentTypeEnum::CREDIT_NOTE => 'credit-note-',
+                    InvoiceDocumentTypeEnum::PROFORMA => 'proforma-',
+                    InvoiceDocumentTypeEnum::INVOICE => 'invoice-',
+                } . $invoice->getNumber() . '.pdf',
                 ['mime' => 'application/pdf'],
             );
+    }
+
+    /**
+     * Suppress queued transport after a proforma is cancelled.
+     */
+    public function shouldSend(mixed $notifiable, string $channel): bool
+    {
+        $delivery = $this->delivery();
+        $invoice = Typer::assertInstance($delivery->invoice()->firstOrFail(), Invoice::class);
+        if ($invoice->getStatus() !== InvoiceStatusEnum::CANCELLED) {
+            return true;
+        }
+
+        $delivery->update([
+            'status' => InvoiceEmailStatusEnum::CANCELLED->value,
+            'cancelled_at' => Carbon::now(),
+        ]);
+
+        return false;
     }
 
     /**
@@ -82,15 +106,16 @@ class InvoiceEmailNotification extends Notification implements ShouldQueueAfterC
             return;
         }
 
-        $this->delivery()->update([
-            'status' => InvoiceEmailStatusEnum::SENT->value,
-            'sent_at' => Carbon::now(),
-            'failed_at' => null,
-            'transport_message_id' => $response instanceof SentMessage
-                ? $response->getSymfonySentMessage()->getMessageId()
-                : null,
-            'failure_summary' => null,
-        ]);
+        $this->delivery()->newQuery()->whereKey($this->deliveryId)
+            ->where('status', '!=', InvoiceEmailStatusEnum::CANCELLED->value)->update([
+                'status' => InvoiceEmailStatusEnum::SENT->value,
+                'sent_at' => Carbon::now(),
+                'failed_at' => null,
+                'transport_message_id' => $response instanceof SentMessage
+                    ? $response->getSymfonySentMessage()->getMessageId()
+                    : null,
+                'failure_summary' => null,
+            ]);
     }
 
     /**
@@ -102,11 +127,12 @@ class InvoiceEmailNotification extends Notification implements ShouldQueueAfterC
             'delivery_id' => $this->deliveryId,
             'exception' => $throwable,
         ]);
-        $this->delivery()->update([
-            'status' => InvoiceEmailStatusEnum::FAILED->value,
-            'failed_at' => Carbon::now(),
-            'failure_summary' => \__('Invoice email could not be delivered.'),
-        ]);
+        $this->delivery()->newQuery()->whereKey($this->deliveryId)
+            ->where('status', '!=', InvoiceEmailStatusEnum::CANCELLED->value)->update([
+                'status' => InvoiceEmailStatusEnum::FAILED->value,
+                'failed_at' => Carbon::now(),
+                'failure_summary' => \__('Invoice email could not be delivered.'),
+            ]);
     }
 
     /**

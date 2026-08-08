@@ -10,6 +10,8 @@ Phase 9 replaces flag-only payment handling with a company-scoped, append-only l
 
 Phase 10 adds credit notes with original-document and original-line lineage, capped negative corrections, adjusted settlement balances, snapshot-based corrective PDFs and emails, plus guarded internal cancellation with immutable audit fields. The implementation is ready for review.
 
+Phase 11 adds independently numbered payable proformas, immutable proforma PDF/email delivery, audited cancellation, one-to-one conversion to editable final drafts, and oldest-first allocation of existing advance payments when the final invoice issues. The implementation is ready for review.
+
 ## Fresh evidence
 
 - `vendor/bin/phpstan analyse --memory-limit=1G --debug`: passed with no errors.
@@ -35,6 +37,11 @@ Phase 10 adds credit notes with original-document and original-line lineage, cap
 - Cancellation browser workflow: issued an eligible standard invoice, cancelled it with a required reason, verified its audit data and retained PDF, and confirmed payment and email actions disappeared. Credit-note filtering, Assistant, and Settings also loaded without browser console warnings or errors.
 - Local MySQL migration: `2026_08_08_093732_add_corrections_and_cancellation_to_invoices` ran successfully.
 - Final phase 10 `make fix` and `make check`: passed; PHPStan, formatting, dependency audits, type-check, production build, 27 Vitest tests, and 233 Pest tests with 6,003 assertions completed successfully. The only warning is the pre-existing risky no-op index-controller architecture case.
+- Local MySQL migrations: the allocation table, retry-safe proforma invoice/sequence migration, and cancelled-email timestamp migration applied successfully. Existing official counters were backfilled as official.
+- Proforma browser workflow: created a VAT-payer company and client, issued 92608001, verified Czech email defaults and the proforma PDF filename, recorded a 400 CZK partial advance, converted to an editable client-locked final draft, changed its total, issued official invoice 2608001, observed the 400 CZK oldest-first allocation and 1,052 CZK remainder, then settled the direct remainder.
+- Browser guard verification: the allocated proforma payment could not be reversed, source payment actions disappeared after final issue, the advance-covered final could not be cancelled, and an emailed unpaid proforma could be cancelled while retaining its sent email history and PDF. Dashboard revenue/receivables excluded proformas while the open-proforma card showed the 810 CZK source remainder.
+- Browser regressions: the Assistant loaded and browser diagnostics contained no console errors.
+- Final phase 11 `make fix` and `make check`: passed; PHPStan, formatting, dependency audits, type-check, production build, 27 Vitest tests, and 244 Pest tests with 6,439 assertions completed successfully. The only warning is the pre-existing risky no-op index-controller architecture case.
 
 ## Covered invariants
 
@@ -63,7 +70,15 @@ Phase 10 adds credit notes with original-document and original-line lineage, cap
 - Original-invoice settlement uses issued credit notes to derive adjusted total, remaining balance, and overpayment without mutating the original PDF or payment ledger.
 - Internal cancellation is limited to eligible standard invoices with no active payment, issued correction, or accepted/queued email; it preserves numbering and artifacts while recording actor, time, and reason.
 - Cancelled invoices are excluded from revenue, unpaid, and overdue metrics and cannot be paid, emailed, corrected, or regenerated if no PDF artifact exists.
+- Proformas use an independent monthly 9YYMMNNN sequence and never consume official invoice or credit-note numbers.
+- Proformas have no tax date and clearly identify VAT values as informational; VAT-payer screens warn that this phase does not generate a tax document for received payment.
+- Conversion requires an active positive proforma payment and enforces one final draft/invoice per proforma; deleting the final draft releases conversion.
+- Final issue allocates active source payments oldest-first without copying payment rows and persists exact allocation lineage.
+- Allocated payments cannot be reversed, covered final invoices cannot be cancelled, and source proformas stop accepting payments after the final invoice issues.
+- Final settlement combines applied advances and direct payments, while amount paid remains the sum of direct final-invoice payments only.
+- Proforma PDFs remain immutable after payment and conversion; final PDFs and email defaults show source lineage, applied advance, and remaining balance.
+- Proformas are excluded from revenue, standard receivables, and overdue metrics and appear only in the dedicated open-proforma metric.
 
 ## Remaining scope
 
-Payment editing/deletion, refunds, receipts, attachments, payment emails, and bank matching remain deferred. Proformas and advance invoices are now the next dependency slice. CC/BCC, contacts, reusable templates, automatic sends, reminders, provider webhooks, bounce tracking, public invoice links, and jurisdiction-specific production review of corrective-document copy remain deferred.
+Automatic Czech tax documents for received advances are the next dependency slice. Multiple finals, manual allocation, refunds, receipts, bank matching, QR payments, public links, recurring proformas, and tax/accounting exports remain deferred.

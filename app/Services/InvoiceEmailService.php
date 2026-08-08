@@ -38,9 +38,25 @@ class InvoiceEmailService
                 ])),
             ];
         }
+        if ($invoice->getDocumentType() === InvoiceDocumentTypeEnum::PROFORMA) {
+            return [
+                'recipient' => Typer::assertNullableString($client['email'] ?? null) ?? '',
+                'subject' => Typer::assertString(\__('Zálohová faktura :number – :company', [
+                    'number' => $number,
+                    'company' => $companyName,
+                ])),
+                'body' => Typer::assertString(\__('Proforma email default body.', [
+                    'number' => $number,
+                    'total' => \number_format((float) $invoice->getTotalWithVat(), 2, ',', ' '),
+                    'due_date' => Typer::assertInstance($invoice->getDueDate(), Carbon::class)->format('d. m. Y'),
+                    'company' => $companyName,
+                ])),
+            ];
+        }
 
         $summary = Resolver::resolve(InvoicePaymentService::class)->summary($invoice);
         $isPartial = $summary['state'] === InvoicePaymentStateEnum::PARTIAL->value;
+        $hasAdvance = $summary['advance_applied_amount'] !== '0.00';
 
         return [
             'recipient' => Typer::assertNullableString($client['email'] ?? null) ?? '',
@@ -48,9 +64,10 @@ class InvoiceEmailService
                 'number' => $number,
                 'company' => $companyName,
             ])),
-            'body' => Typer::assertString(\__($isPartial ? 'Invoice email default body outstanding.' : 'Invoice email default body.', [
+            'body' => Typer::assertString(\__($hasAdvance ? 'Final invoice email default body.' : ($isPartial ? 'Invoice email default body outstanding.' : 'Invoice email default body.'), [
                 'number' => $number,
                 'total' => \number_format((float) $invoice->getTotalWithVat(), 2, ',', ' '),
+                'advance' => \number_format((float) $summary['advance_applied_amount'], 2, ',', ' '),
                 'remaining' => \number_format((float) $summary['amount_due'], 2, ',', ' '),
                 'due_date' => Typer::assertInstance($invoice->getDueDate(), Carbon::class)->format('d. m. Y'),
                 'company' => $companyName,
@@ -61,7 +78,7 @@ class InvoiceEmailService
     /**
      * Return newest-first delivery history for one company-owned invoice.
      *
-     * @return list<array{id:int,recipient:string,subject:string,status:string,queued_at:string,sent_at:string|null,failed_at:string|null,failure_summary:string|null,sent_by:string}>
+     * @return list<array{id:int,recipient:string,subject:string,status:string,queued_at:string,sent_at:string|null,failed_at:string|null,cancelled_at:string|null,failure_summary:string|null,sent_by:string}>
      */
     public function deliveries(Invoice $invoice): array
     {
@@ -83,6 +100,7 @@ class InvoiceEmailService
                 'queued_at' => $delivery->getQueuedAt()->toJSON(),
                 'sent_at' => $delivery->getSentAt()?->toJSON(),
                 'failed_at' => $delivery->getFailedAt()?->toJSON(),
+                'cancelled_at' => $delivery->getCancelledAt()?->toJSON(),
                 'failure_summary' => $delivery->getFailureSummary(),
                 'sent_by' => $user->getEmail(),
             ];

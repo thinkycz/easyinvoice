@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\InvoiceDocumentTypeEnum;
+use App\Enums\InvoiceSequenceTypeEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Client;
 use App\Models\Company;
 use App\Models\Invoice;
-use App\Models\InvoiceSequence;
+use App\Models\InvoiceAdvanceAllocation;
+use App\Models\InvoicePayment;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Thinkycz\LaravelCore\Support\Typer;
 
@@ -32,8 +35,16 @@ class InvoiceIssueService
                 Invoice::class,
             );
 
-            if ($locked === null || $locked->getDocumentType() !== InvoiceDocumentTypeEnum::INVOICE || $locked->getStatus() !== InvoiceStatusEnum::DRAFT) {
+            if ($locked === null ||
+                !\in_array($locked->getDocumentType(), [InvoiceDocumentTypeEnum::INVOICE, InvoiceDocumentTypeEnum::PROFORMA], true) ||
+                $locked->getStatus() !== InvoiceStatusEnum::DRAFT) {
                 throw new ConflictHttpException('Invoice is not an editable draft.');
+            }
+            if ($locked->getDocumentType() === InvoiceDocumentTypeEnum::INVOICE && $locked->getTaxDate() === null) {
+                throw new ConflictHttpException('A final invoice requires a tax date.');
+            }
+            if ($locked->getDocumentType() === InvoiceDocumentTypeEnum::PROFORMA && $locked->getTaxDate() !== null) {
+                throw new ConflictHttpException('A proforma cannot have a tax date.');
             }
 
             $items = $locked->items()->get();
@@ -42,38 +53,86 @@ class InvoiceIssueService
             }
 
             $client = Typer::assertInstance($locked->client()->firstOrFail(), Client::class);
-            $period = $locked->getIssueDate()->format('Ym');
-            $sequence = Typer::assertInstance(
-                InvoiceSequence::query()->firstOrCreate(
-                    ['company_id' => $company->getKey(), 'period' => $period],
-                    ['last_number' => 0],
-                ),
-                InvoiceSequence::class,
+            $number = (new InvoiceNumberService())->allocate(
+                $company,
+                $locked->getIssueDate(),
+                $locked->getDocumentType() === InvoiceDocumentTypeEnum::PROFORMA
+                    ? InvoiceSequenceTypeEnum::PROFORMA
+                    : InvoiceSequenceTypeEnum::OFFICIAL,
             );
-            $sequence = Typer::assertInstance(
-                InvoiceSequence::query()->whereKey($sequence->getKey())->lockForUpdate()->firstOrFail(),
-                InvoiceSequence::class,
-            );
-            $next = $sequence->getLastNumber() + 1;
-
-            if ($next > 999) {
-                throw new ConflictHttpException('The monthly invoice sequence is exhausted.');
-            }
-
-            $number = $locked->getIssueDate()->format('ym') . \mb_str_pad((string) $next, 3, '0', \STR_PAD_LEFT);
-            $sequence->update(['last_number' => $next]);
+            $advanceApplied = $this->allocateAdvances($locked, $company);
             $locked->update([
                 'number' => $number,
                 'variable_symbol' => $number,
                 'company_snapshot' => $this->companySnapshot($company),
                 'client_snapshot' => $this->clientSnapshot($client),
                 'bank_snapshot' => ['account' => $company->getBankAccount(), 'bank_code' => $company->getBankCode()],
+                'advance_applied_amount' => $advanceApplied,
                 'status' => InvoiceStatusEnum::ISSUED->value,
                 'issued_at' => Carbon::now(),
             ]);
+            if ($locked->getDocumentType() === InvoiceDocumentTypeEnum::INVOICE) {
+                (new InvoicePaymentService())->recalculate($locked);
+            }
 
             return $locked->refresh();
         }, 5);
+    }
+
+    /**
+     * Allocate active source-proforma payments oldest-first.
+     */
+    protected function allocateAdvances(Invoice $invoice, Company $company): string
+    {
+        $sourceProformaId = $invoice->getSourceProformaId();
+        if ($sourceProformaId === null) { return '0.00'; }
+        $proforma = Typer::assertInstance(
+            Invoice::query()->where('company_id', $company->getKey())->whereKey($sourceProformaId)->lockForUpdate()->firstOrFail(),
+            Invoice::class,
+        );
+        if ($proforma->getDocumentType() !== InvoiceDocumentTypeEnum::PROFORMA ||
+            !\in_array($proforma->getStatus(), [InvoiceStatusEnum::ISSUED, InvoiceStatusEnum::PAID], true)) {
+            throw new ConflictHttpException('Source proforma is not active.');
+        }
+        $payments = InvoicePayment::query()
+            ->where('company_id', $company->getKey())->where('invoice_id', $proforma->getKey())
+            ->whereNull('reversed_at')->orderBy('paid_on')->orderBy('id')->lockForUpdate()->get();
+        $remaining = \min($this->toCents($invoice->getTotalWithVat()), $this->toCents($proforma->getTotalWithVat()));
+        $allocated = 0;
+        foreach ($payments as $payment) {
+            if ($remaining === 0) { break; }
+            $amount = \min($remaining, $this->toCents($payment->getAmount()));
+            if ($amount === 0) { continue; }
+            InvoiceAdvanceAllocation::query()->create([
+                'company_id' => $company->getKey(), 'proforma_id' => $proforma->getKey(),
+                'final_invoice_id' => $invoice->getKey(), 'invoice_payment_id' => $payment->getKey(),
+                'amount' => $this->formatCents($amount),
+            ]);
+            $remaining -= $amount;
+            $allocated += $amount;
+        }
+        if ($allocated === 0) { throw new ConflictHttpException('Source proforma has no active payment to allocate.'); }
+
+        return $this->formatCents($allocated);
+    }
+
+    /**
+     * Convert a positive decimal currency amount to cents.
+     */
+    protected function toCents(string $amount): int
+    {
+        if (\preg_match('/^\\d+(?:\\.\\d{1,2})?$/', $amount) !== 1) { throw new InvalidArgumentException('Invalid currency amount.'); }
+        [$whole, $fraction] = \array_pad(\explode('.', $amount, 2), 2, '');
+
+        return ((int) $whole * 100) + (int) \mb_str_pad($fraction, 2, '0');
+    }
+
+    /**
+     * Format integer cents as a currency decimal.
+     */
+    protected function formatCents(int $cents): string
+    {
+        return \intdiv($cents, 100) . '.' . \mb_str_pad((string) ($cents % 100), 2, '0', \STR_PAD_LEFT);
     }
 
     /**

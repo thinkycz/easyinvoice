@@ -15,6 +15,8 @@ defineProps<{
         unpaid: string;
         overdue: string;
         overdue_count: number;
+        open_proformas: string;
+        open_proformas_count: number;
     } | null;
     recent_invoices: Invoice[];
 }>();
@@ -43,6 +45,11 @@ const badgeStatus = (invoice: Invoice) =>
                 <template #actions
                     ><Link
                         v-if="!companyOnboardingRequired"
+                        href="/proformas/create"
+                        class="rounded-xl border border-primary px-4 py-2 text-xs font-semibold text-primary"
+                        >{{ t('proformas.new') }}</Link
+                    ><Link
+                        v-if="!companyOnboardingRequired"
                         href="/invoices/create"
                         class="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white"
                         >{{ t('invoices.new') }}</Link
@@ -61,7 +68,7 @@ const badgeStatus = (invoice: Invoice) =>
                 >
             </EmptyState>
             <template v-else-if="metrics">
-                <div class="grid gap-4 sm:grid-cols-3">
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <Card
                         ><p class="text-xs text-on-surface-variant">
                             {{ t('invoicing.dashboard.month') }}
@@ -86,6 +93,16 @@ const badgeStatus = (invoice: Invoice) =>
                         </p>
                         <p class="mt-2 text-xl font-bold text-error-red">
                             {{ money(metrics.overdue) }}
+                        </p></Card
+                    >
+                    <Card
+                        ><p class="text-xs text-on-surface-variant">
+                            {{ t('invoicing.dashboard.open_proformas') }} ({{
+                                metrics.open_proformas_count
+                            }})
+                        </p>
+                        <p class="mt-2 text-xl font-bold">
+                            {{ money(metrics.open_proformas) }}
                         </p></Card
                     >
                 </div>

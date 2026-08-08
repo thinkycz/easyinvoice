@@ -49,6 +49,10 @@ const badgeStatus = (invoice: Invoice) =>
             <PageHeader :title="t('invoices.title')"
                 ><template #actions
                     ><Link
+                        href="/proformas/create"
+                        class="rounded-xl border border-primary px-4 py-2 text-xs font-semibold text-primary"
+                        >{{ t('proformas.new') }}</Link
+                    ><Link
                         href="/invoices/create"
                         class="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white"
                         >{{ t('invoices.new') }}</Link
@@ -126,9 +130,14 @@ const badgeStatus = (invoice: Invoice) =>
                     ><strong>
                         {{ invoice.number ?? t('invoices.draft') }}
                         <span
-                            v-if="invoice.document_type === 'credit_note'"
+                            v-if="invoice.document_type !== 'invoice'"
                             class="ml-1 text-xs font-normal text-on-surface-variant"
-                            >{{ t('corrections.credit_note') }}</span
+                            >{{
+                                t(
+                                    'corrections.document_type.' +
+                                        invoice.document_type,
+                                )
+                            }}</span
                         > </strong
                     ><span>{{ invoice.client_name }}</span
                     ><span class="font-semibold">{{

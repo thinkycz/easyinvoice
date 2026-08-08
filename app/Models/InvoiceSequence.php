@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\InvoiceSequenceTypeEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Thinkycz\LaravelCore\Models\BaseModel;
@@ -24,6 +25,11 @@ class InvoiceSequence extends BaseModel
      * Company id getter.
      */
     public function getCompanyId(): int { return $this->assertInt('company_id'); }
+
+    /**
+     * Sequence type getter.
+     */
+    public function getSequenceType(): InvoiceSequenceTypeEnum { return InvoiceSequenceTypeEnum::from($this->assertString('sequence_type')); }
 
     /**
      * Period getter.

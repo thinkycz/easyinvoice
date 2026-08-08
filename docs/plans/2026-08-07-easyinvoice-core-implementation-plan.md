@@ -48,6 +48,15 @@
 - Allow controlled internal cancellation only for eligible unsent, unpaid invoices, without reusing their number or deleting their artifacts.
 - Add corrective-document UI, filters, dashboard netting, three-locale copy, and focused browser coverage.
 
+## Phase 11: Proforma foundation and final settlement
+
+- Status: implemented and verified on 2026-08-08.
+- Add company-scoped proformas with nullable tax date, an independent `9YYMMNNN` sequence, immutable snapshot PDF/email delivery, audited cancellation, and payment-ledger support.
+- Convert a paid or partially paid proforma into one editable standard-invoice draft while retaining company, client, currency, and source-document lineage.
+- Allocate active proforma payments oldest-first when the final invoice issues, without copying payment rows or weakening issued-document immutability.
+- Extend settlement, dashboard, PDF, email, list/detail UI, and three-locale contracts with applied-advance and open-proforma behavior.
+- Warn VAT-paying companies that automatic tax documents for received advances remain deferred.
+
 ## Implementation Constraints
 
 - Use core scaffolding commands after dependencies are installed, then adapt generated code to the Inertia web conventions.

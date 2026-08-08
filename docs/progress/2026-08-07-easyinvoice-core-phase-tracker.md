@@ -2,8 +2,9 @@
 
 ## Status
 
-- Current phase: Phase 10 — credit notes and controlled cancellation
-- Overall status: complete
+- Current phase: Phase 11 — proforma foundation and final settlement (complete)
+- Next phase: Phase 12 — Czech tax documents for received advances
+- Overall status: active
 - Last updated: 2026-08-08
 
 ## Completed phases
@@ -56,16 +57,34 @@
 - [x] Cancelled invoices keep their number and artifacts but leave revenue/outstanding totals
 - [x] `make fix`, `make check`, MySQL migration verification, and browser workflow pass
 
+## Completed phase 11
+
+- [x] Proforma schema, independent sequence, allocation ledger, enums, models, factories, and compatibility migration
+- [x] Draft, issue, payment, immutable PDF/email, and audited cancellation lifecycle
+- [x] One-to-one conversion into an editable final-invoice draft
+- [x] Oldest-first advance allocation and allocation-aware final settlement
+- [x] Proforma/final relationships, warning states, filters, dashboard metric, and three-locale UI
+- [x] Targeted tests, browser/PDF workflow, MySQL migration, `make fix`, and `make check`
+
+## Phase 11 exit gate
+
+- [x] Existing official numbering remains unchanged while proformas allocate independent `9YYMMNNN` numbers
+- [x] One proforma produces at most one final invoice and requires a positive active payment
+- [x] Final issuance allocates advances once without copying payments or permitting allocated-payment reversal
+- [x] Proformas never affect revenue, standard receivables, or overdue totals
+- [x] PDFs, email history, snapshots, and document relationships remain immutable and company-scoped
+- [x] `make fix`, `make check`, MySQL migration verification, and browser workflow pass
+
 ## Verification summary
 
-- PHPStan: clean at repository strictness in single-process mode
-- Pest final: 233 passed, 6,003 assertions; one pre-existing risky architecture case with no matching index-controller subjects
-- Credit/cancellation slice: controller, migration, calculator, correction, cancellation, payment, PDF, email, and dashboard coverage passing
+- PHPStan: clean at repository maximum strictness
+- Pest final: 244 passed, 6,439 assertions; one pre-existing risky architecture case with no matching index-controller subjects
+- Proforma slice: controller, migration, numbering, conversion, allocation, cancellation, payment, PDF, email, and dashboard coverage passing
 - Vitest: 27 passed
 - TypeScript and production Vite build: passed
 - Dependency audits: no Composer or npm production vulnerabilities
-- Browser runtime: credit draft → issue → corrective email defaults/history → adjusted original settlement and eligible invoice → cancel → retained PDF passed; document filters, Assistant, and Settings also passed with no console warnings or errors
-- PDF: corrective A4 output and retained cancelled-invoice artifact were exercised; corrective content uses immutable snapshots and original-document lineage
+- Browser runtime: proforma draft → issue → immutable PDF/email → partial payment → conversion → edited final → automatic advance allocation → direct settlement passed; allocated source payments and post-final source-payment actions were locked, sent email history survived proforma cancellation, dashboard isolation was correct, and Assistant loaded with no console errors
+- PDF: proforma and final A4 output, dedicated filenames, immutable proforma bytes, snapshot content, source lineage, applied advance, and remaining balance were exercised
 
 ## Environment note
 
@@ -78,4 +97,4 @@ The default PHPStan worker requires a local TCP socket. Both the baseline and fi
 - No legacy-data import is included.
 - MVP invoices are standard Czech CZK invoices only.
 - Deferred modules remain outside this delivery.
-- Credit notes and controlled cancellation are complete; proformas and advance invoices remain the next deferred dependency slice.
+- Credit notes, controlled cancellation, proformas, and final advance allocation are complete; automatic advance-payment tax documents remain deferred to Phase 12.

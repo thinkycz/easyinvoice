@@ -73,7 +73,7 @@ class Invoice extends BaseModel
     /**
      * Tax date getter.
      */
-    public function getTaxDate(): Carbon { return $this->assertCarbon('tax_date'); }
+    public function getTaxDate(): Carbon|null { return $this->assertNullableCarbon('tax_date'); }
 
     /**
      * Due date getter.
@@ -119,6 +119,16 @@ class Invoice extends BaseModel
      * Corrected invoice id getter.
      */
     public function getCorrectedInvoiceId(): int|null { return $this->assertNullableInt('corrected_invoice_id'); }
+
+    /**
+     * Source proforma id getter.
+     */
+    public function getSourceProformaId(): int|null { return $this->assertNullableInt('source_proforma_id'); }
+
+    /**
+     * Applied advance amount getter.
+     */
+    public function getAdvanceAppliedAmount(): string { return $this->assertString('advance_applied_amount'); }
 
     /**
      * Correction reason getter.
@@ -212,6 +222,16 @@ class Invoice extends BaseModel
     public function correctedInvoice(): BelongsTo { return $this->belongsTo(self::class, 'corrected_invoice_id'); }
 
     /**
+     * @return BelongsTo<Invoice, $this>
+     */
+    public function sourceProforma(): BelongsTo { return $this->belongsTo(self::class, 'source_proforma_id'); }
+
+    /**
+     * @return HasMany<Invoice, $this>
+     */
+    public function finalInvoices(): HasMany { return $this->hasMany(self::class, 'source_proforma_id'); }
+
+    /**
      * @return HasMany<Invoice, $this>
      */
     public function creditNotes(): HasMany { return $this->hasMany(self::class, 'corrected_invoice_id')->orderByDesc('issue_date')->orderByDesc('id'); }
@@ -232,15 +252,25 @@ class Invoice extends BaseModel
     public function payments(): HasMany { return $this->hasMany(InvoicePayment::class)->orderBy('paid_on')->orderBy('id'); }
 
     /**
+     * @return HasMany<InvoiceAdvanceAllocation, $this>
+     */
+    public function advanceAllocations(): HasMany { return $this->hasMany(InvoiceAdvanceAllocation::class, 'final_invoice_id'); }
+
+    /**
+     * @return HasMany<InvoiceAdvanceAllocation, $this>
+     */
+    public function proformaAllocations(): HasMany { return $this->hasMany(InvoiceAdvanceAllocation::class, 'proforma_id'); }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
             'company_id' => 'integer', 'client_id' => 'integer', 'project_id' => 'integer', 'created_by' => 'integer',
-            'corrected_invoice_id' => 'integer', 'cancelled_by_user_id' => 'integer',
+            'corrected_invoice_id' => 'integer', 'source_proforma_id' => 'integer', 'cancelled_by_user_id' => 'integer',
             'issue_date' => 'date', 'tax_date' => 'date', 'due_date' => 'date', 'correction_date' => 'date',
-            'total_without_vat' => 'decimal:2', 'total_vat' => 'decimal:2', 'total_with_vat' => 'decimal:2',
+            'total_without_vat' => 'decimal:2', 'total_vat' => 'decimal:2', 'total_with_vat' => 'decimal:2', 'advance_applied_amount' => 'decimal:2',
             'company_snapshot' => 'array', 'client_snapshot' => 'array', 'bank_snapshot' => 'array',
             'issued_at' => 'datetime', 'paid_at' => 'date', 'cancelled_at' => 'datetime', 'pdf_generated_at' => 'datetime',
         ];

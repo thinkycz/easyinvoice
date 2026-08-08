@@ -8,6 +8,8 @@ enum InvoiceDocumentTypeEnum: string
 {
     case INVOICE = 'invoice';
 
+    case PROFORMA = 'proforma';
+
     case CREDIT_NOTE = 'credit_note';
 
     /**

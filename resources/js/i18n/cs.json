@@ -152,7 +152,8 @@
             "month": "Vystaveno tento měsíc",
             "unpaid": "Neuhrazeno",
             "overdue": "Po splatnosti",
-            "recent": "Poslední faktury"
+            "recent": "Poslední faktury",
+            "open_proformas": "Otevřené zálohové faktury"
         }
     },
     "company": {
@@ -191,6 +192,23 @@
         "issue": "Vystavit fakturu",
         "mark_paid": "Označit jako uhrazenou",
         "undo_payment": "Vrátit úhradu"
+    },
+    "proformas": {
+        "new": "Nová zálohová faktura",
+        "edit": "Upravit zálohovou fakturu",
+        "draft": "Koncept zálohové faktury",
+        "convert": "Převést na konečnou fakturu",
+        "create_final": "Vytvořit konečný koncept",
+        "not_tax_document": "Tato zálohová faktura není daňový doklad.",
+        "informational_vat": "Údaje o DPH jsou informativní, dokud nevznikne konečný daňový doklad.",
+        "vat_compliance_warning": "U plátce DPH může přijetí zálohy vyžadovat samostatný daňový doklad. Tato verze jej nevytváří.",
+        "document_relationship": "Vyúčtování zálohy",
+        "source": "Zdrojová zálohová faktura",
+        "final": "Konečná faktura",
+        "advance_applied": "Započtená záloha",
+        "payment_allocated": "Započteno do konečné faktury",
+        "cancel_description": "Zálohovou fakturu lze stornovat i po odeslání, jen pokud nemá aktivní platbu ani navázanou konečnou fakturu. Číslo, PDF a historie zůstanou zachované.",
+        "cancelled": "Stornovaná zálohová faktura"
     },
     "payments": {
         "summary": "Přehled plateb",
@@ -260,7 +278,8 @@
         "all_document_types": "Všechny typy dokladů",
         "document_type": {
             "invoice": "Faktura",
-            "credit_note": "Opravný doklad"
+            "credit_note": "Opravný doklad",
+            "proforma": "Zálohová faktura"
         }
     },
     "status": {

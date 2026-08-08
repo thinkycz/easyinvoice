@@ -152,7 +152,8 @@
             "month": "Issued this month",
             "unpaid": "Unpaid",
             "overdue": "Overdue",
-            "recent": "Recent invoices"
+            "recent": "Recent invoices",
+            "open_proformas": "Open proformas"
         }
     },
     "company": {
@@ -191,6 +192,23 @@
         "issue": "Issue invoice",
         "mark_paid": "Mark paid",
         "undo_payment": "Undo payment"
+    },
+    "proformas": {
+        "new": "New proforma",
+        "edit": "Edit proforma",
+        "draft": "Proforma draft",
+        "convert": "Convert to final invoice",
+        "create_final": "Create final draft",
+        "not_tax_document": "This proforma is not a tax document.",
+        "informational_vat": "VAT values are informational until a final tax document exists.",
+        "vat_compliance_warning": "For VAT payers, receiving an advance may require a separate tax document. This version does not generate it.",
+        "document_relationship": "Advance settlement",
+        "source": "Source proforma",
+        "final": "Final invoice",
+        "advance_applied": "Applied advance",
+        "payment_allocated": "Allocated to the final invoice",
+        "cancel_description": "A proforma can be cancelled after delivery only while it has no active payment or linked final invoice. Its number, PDF, and history remain preserved.",
+        "cancelled": "Cancelled proforma"
     },
     "payments": {
         "summary": "Payment summary",
@@ -258,7 +276,11 @@
         "cancel_description": "Only an unpaid invoice that has not been delivered or corrected can be cancelled internally. Its number and records remain preserved.",
         "confirm_cancel": "Confirm cancellation",
         "all_document_types": "All document types",
-        "document_type": { "invoice": "Invoice", "credit_note": "Credit note" }
+        "document_type": {
+            "invoice": "Invoice",
+            "credit_note": "Credit note",
+            "proforma": "Proforma"
+        }
     },
     "status": {
         "draft": "Draft",

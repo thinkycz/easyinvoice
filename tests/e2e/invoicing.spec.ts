@@ -148,4 +148,44 @@ test('company to invoice payment-ledger workflow', async ({ page }) => {
     await expect(
         page.getByRole('button', { name: 'Send invoice' }).first(),
     ).toBeVisible();
+
+    await page.goto('/proformas/create');
+    await expect(
+        page.getByRole('heading', { name: 'New proforma' }),
+    ).toBeVisible();
+    await page
+        .getByLabel('Client')
+        .selectOption({ label: 'E2E Client s.r.o.' });
+    await page.getByLabel('Description').fill('Project advance');
+    await page.getByLabel('Unit net price').fill('500.00');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.waitForURL(/\/invoices\/\d+$/);
+    const proformaUrl = page.url();
+    await expect(
+        page.getByText('This proforma is not a tax document.'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Issue invoice' }).click();
+    await expect(page.getByText(/^9\d{7}$/)).toBeVisible();
+    await page.getByRole('button', { name: 'Add payment' }).first().click();
+    await paymentDialog.getByLabel('Amount').fill('200.00');
+    await paymentDialog.getByRole('button', { name: 'Record payment' }).click();
+    await expect(
+        page.getByText('Partially paid', { exact: true }),
+    ).toBeVisible();
+    await page.getByRole('link', { name: 'Convert to final invoice' }).click();
+    await page.getByRole('button', { name: 'Create final draft' }).click();
+    await page.waitForURL(/\/invoices\/\d+\/edit$/);
+    await expect(page.getByLabel('Client')).toBeDisabled();
+    await page.getByLabel('Unit net price').fill('600.00');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'Issue invoice' }).click();
+    await expect(page.getByText('Applied advance')).toBeVisible();
+    await expect(page.getByText('200,00 Kč')).toBeVisible();
+    await page.getByRole('button', { name: 'Mark paid' }).click();
+    await expect(page.getByText('Settled', { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: /Source proforma/ }).click();
+    await expect(page).toHaveURL(proformaUrl);
+    await expect(
+        page.getByRole('button', { name: 'Reverse payment' }),
+    ).toHaveCount(0);
 });

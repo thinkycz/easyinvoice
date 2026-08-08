@@ -52,10 +52,18 @@ class InvoicePdfService
             'client' => $invoice->getClientSnapshot(),
             'bank' => $invoice->getBankSnapshot(),
             'original' => $invoice->getCorrectedInvoiceId() === null ? null : $invoice->correctedInvoice()->firstOrFail(),
+            'sourceProforma' => $invoice->getSourceProformaId() === null ? null : $invoice->sourceProforma()->firstOrFail(),
+            'settlement' => $invoice->getDocumentType() === InvoiceDocumentTypeEnum::CREDIT_NOTE
+                ? null
+                : Resolver::resolve(InvoicePaymentService::class)->summary($invoice),
         ])->render();
         $mpdf = new Mpdf(['tempDir' => $tempDir, 'format' => 'A4', 'margin_left' => 14, 'margin_right' => 14, 'margin_top' => 14, 'margin_bottom' => 14]);
         $mpdf->WriteHTML($html);
-        $prefix = $invoice->getDocumentType() === InvoiceDocumentTypeEnum::CREDIT_NOTE ? 'credit-note-' : 'invoice-';
+        $prefix = match ($invoice->getDocumentType()) {
+            InvoiceDocumentTypeEnum::CREDIT_NOTE => 'credit-note-',
+            InvoiceDocumentTypeEnum::PROFORMA => 'proforma-',
+            InvoiceDocumentTypeEnum::INVOICE => 'invoice-',
+        };
         $path = 'invoices/' . $invoice->getCompanyId() . '/' . $invoice->getIssueDate()->format('Y/m') . '/' . $prefix . $invoice->getNumber() . '.pdf';
         $disk->put($path, Typer::assertString($mpdf->Output('', Destination::STRING_RETURN)));
         $invoice->update(['pdf_path' => $path, 'pdf_generated_at' => Carbon::now()]);

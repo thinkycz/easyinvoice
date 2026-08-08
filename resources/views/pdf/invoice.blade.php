@@ -20,14 +20,19 @@
 </head>
 <body>
 @php($isCreditNote = $invoice->getDocumentType()->value === 'credit_note')
+@php($isProforma = $invoice->getDocumentType()->value === 'proforma')
 <h1>
     @if($isCreditNote)
         {{ ($company['is_vat_payer'] ?? false) ? 'OPRAVNÝ DAŇOVÝ DOKLAD' : 'OPRAVNÝ DOKLAD' }} {{ $invoice->getNumber() }}
+    @elseif($isProforma)
+        Zálohová faktura / Proforma {{ $invoice->getNumber() }}
     @else
         Faktura {{ $invoice->getNumber() }}
     @endif
 </h1>
-@if($isCreditNote)
+@if($isProforma)
+    <div class="notice"><strong>Není daňový doklad.</strong> Údaje o DPH jsou pouze informativní.</div>
+@elseif($isCreditNote)
     <div class="muted">Opravuje doklad: {{ $original?->getNumber() }}</div>
     <div class="muted">Důvod opravy: {{ $invoice->getCorrectionReason() }}</div>
 @else
@@ -57,7 +62,10 @@
 </table>
 <table class="columns">
     <tr>
-        <td>Datum vystavení: <strong>{{ $invoice->getIssueDate()->format('d. m. Y') }}</strong><br>{{ $isCreditNote ? 'Datum opravy' : 'DUZP' }}: <strong>{{ ($invoice->getCorrectionDate() ?? $invoice->getTaxDate())->format('d. m. Y') }}</strong></td>
+        <td>
+            Datum vystavení: <strong>{{ $invoice->getIssueDate()->format('d. m. Y') }}</strong>
+            @if(!$isProforma)<br>{{ $isCreditNote ? 'Datum opravy' : 'DUZP' }}: <strong>{{ ($invoice->getCorrectionDate() ?? $invoice->getTaxDate())?->format('d. m. Y') }}</strong>@endif
+        </td>
         <td>
             @if(!$isCreditNote)
                 Datum splatnosti: <strong>{{ $invoice->getDueDate()?->format('d. m. Y') }}</strong><br>Účet: <strong>{{ $bank['account'] ?? '' }}/{{ $bank['bank_code'] ?? '' }}</strong>
@@ -77,6 +85,11 @@
     <tr><td>Základ</td><td class="number">{{ $invoice->getTotalWithoutVat() }} Kč</td></tr>
     <tr><td>DPH</td><td class="number">{{ $invoice->getTotalVat() }} Kč</td></tr>
     <tr class="total"><td>Celkem</td><td class="number">{{ $invoice->getTotalWithVat() }} Kč</td></tr>
+    @if(!$isProforma && ($settlement['advance_applied_amount'] ?? '0.00') !== '0.00')
+        <tr><td>Uhrazená záloha ({{ $sourceProforma?->getNumber() }})</td><td class="number">− {{ $settlement['advance_applied_amount'] }} Kč</td></tr>
+        <tr><td>Přímé platby</td><td class="number">− {{ $settlement['amount_paid'] }} Kč</td></tr>
+        <tr class="total"><td>Zbývá uhradit</td><td class="number">{{ $settlement['amount_due'] }} Kč</td></tr>
+    @endif
 </table>
 @if(!($company['is_vat_payer'] ?? false))<div class="notice">Dodavatel není plátcem DPH.</div>@endif
 @if($invoice->getNotes())<div class="notice">{{ $invoice->getNotes() }}</div>@endif

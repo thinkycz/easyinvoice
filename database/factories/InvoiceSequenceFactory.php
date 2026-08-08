@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Enums\InvoiceSequenceTypeEnum;
 use App\Models\InvoiceSequence;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -21,6 +22,7 @@ class InvoiceSequenceFactory extends Factory
     {
         return [
             'company_id' => CompanyFactory::new(),
+            'sequence_type' => InvoiceSequenceTypeEnum::OFFICIAL->value,
             'period' => '202608',
             'last_number' => 1,
         ];

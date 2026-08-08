@@ -51,9 +51,17 @@ use Thinkycz\LaravelCore\Support\Typer;
         'number' => '2609204', 'status' => InvoiceStatusEnum::CANCELLED->value, 'total_with_vat' => '500.00',
         'issue_date' => '2026-09-17', 'cancelled_at' => '2026-09-18 10:00:00', 'issued_at' => '2026-09-17 10:00:00',
     ]);
+    $proforma = Typer::assertInstance(InvoiceFactory::new()->createOne([
+        'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
+        'number' => '92609001', 'variable_symbol' => '92609001',
+        'document_type' => InvoiceDocumentTypeEnum::PROFORMA->value, 'tax_date' => null,
+        'status' => InvoiceStatusEnum::ISSUED->value, 'total_with_vat' => '100.00',
+        'issue_date' => '2026-09-18', 'due_date' => '2026-09-30', 'issued_at' => '2026-09-18 10:00:00',
+    ]), Invoice::class);
     $service = new InvoicePaymentService();
     $service->record($overdue, $company, $user, '40.00', '2026-09-05', InvoicePaymentSourceEnum::MANUAL, null, null, null);
     $service->record($current, $company, $user, '50.00', '2026-09-16', InvoicePaymentSourceEnum::MANUAL, null, null, null);
+    $service->record($proforma, $company, $user, '25.00', '2026-09-18', InvoicePaymentSourceEnum::MANUAL, null, null, null);
 
     $response = $this->be($user, 'users')->get('/dashboard', $this->inertiaHeaders());
     $response->assertOk();
@@ -61,6 +69,8 @@ use Thinkycz\LaravelCore\Support\Typer;
     $response->assertJsonPath('props.metrics.unpaid', '190.00');
     $response->assertJsonPath('props.metrics.overdue', '60.00');
     $response->assertJsonPath('props.metrics.overdue_count', 1);
+    $response->assertJsonPath('props.metrics.open_proformas', '75.00');
+    $response->assertJsonPath('props.metrics.open_proformas_count', 1);
     Carbon::setTestNow();
 });
 

@@ -124,6 +124,14 @@ class InvoiceEmailDelivery extends BaseModel
     }
 
     /**
+     * Cancellation timestamp getter.
+     */
+    public function getCancelledAt(): Carbon|null
+    {
+        return $this->assertNullableCarbon('cancelled_at');
+    }
+
+    /**
      * Transport-message-id getter.
      */
     public function getTransportMessageId(): string|null
@@ -183,6 +191,7 @@ class InvoiceEmailDelivery extends BaseModel
             'queued_at' => 'datetime',
             'sent_at' => 'datetime',
             'failed_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 }

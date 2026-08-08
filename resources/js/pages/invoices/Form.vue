@@ -13,6 +13,7 @@ import { calculateInvoicePreview } from '@/lib/invoiceCalculator';
 import type { Invoice, InvoiceItem } from '@/types';
 const props = defineProps<{
     invoice: Invoice | null;
+    document_type?: 'invoice' | 'proforma';
     clients: { id: number; name: string; payment_due_days: number | null }[];
     projects: {
         id: number;
@@ -23,9 +24,27 @@ const props = defineProps<{
     vat_rates: string[];
     is_vat_payer: boolean;
     default_due_days: number;
-    defaults: { issue_date: string; tax_date: string; due_date: string } | null;
+    defaults: {
+        issue_date: string;
+        tax_date: string | null;
+        due_date: string;
+    } | null;
 }>();
 const { t } = useI18n();
+const isProforma = computed(
+    () =>
+        props.document_type === 'proforma' ||
+        props.invoice?.document_type === 'proforma',
+);
+const pageTitle = computed(() =>
+    isProforma.value
+        ? props.invoice
+            ? t('proformas.edit')
+            : t('proformas.new')
+        : props.invoice
+          ? t('invoices.edit')
+          : t('invoices.new'),
+);
 const blankItem = (): InvoiceItem => ({
     description: '',
     quantity: '1.000',
@@ -93,7 +112,13 @@ const updateDueDate = () => {
 watch(() => [form.client_id, form.project_id, form.issue_date], updateDueDate);
 const submit = () =>
     router.post(
-        props.invoice ? `/invoices/${props.invoice.id}` : '/invoices',
+        isProforma.value
+            ? props.invoice
+                ? '/proformas/' + props.invoice.id
+                : '/proformas'
+            : props.invoice
+              ? '/invoices/' + props.invoice.id
+              : '/invoices',
         form,
     );
 const remove = (index: number) => {
@@ -101,11 +126,19 @@ const remove = (index: number) => {
 };
 </script>
 <template>
-    <AppLayout :title="invoice ? t('invoices.edit') : t('invoices.new')"
+    <AppLayout :title="pageTitle"
         ><div class="flex h-full flex-col gap-6 overflow-y-auto pb-8">
-            <PageHeader
-                :title="invoice ? t('invoices.edit') : t('invoices.new')"
-            />
+            <PageHeader :title="pageTitle" />
+            <Card
+                v-if="isProforma"
+                class="border-amber-300 bg-amber-50 text-sm text-amber-900"
+            >
+                <strong>{{ t('proformas.not_tax_document') }}</strong>
+                <p class="mt-1">{{ t('proformas.informational_vat') }}</p>
+                <p v-if="is_vat_payer" class="mt-2 font-semibold">
+                    {{ t('proformas.vat_compliance_warning') }}
+                </p>
+            </Card>
             <form class="space-y-5" @submit.prevent="submit">
                 <Card class="grid gap-5 sm:grid-cols-2"
                     ><div>
@@ -117,6 +150,7 @@ const remove = (index: number) => {
                             v-model="form.client_id"
                             :options="clientOptions"
                             required
+                            :disabled="Boolean(invoice?.source_proforma_id)"
                             :placeholder="t('common.select')"
                         />
                     </div>
@@ -142,7 +176,7 @@ const remove = (index: number) => {
                             required
                         />
                     </div>
-                    <div>
+                    <div v-if="!isProforma">
                         <Label for="invoice_tax_date" required>{{
                             t('fields.tax_date')
                         }}</Label

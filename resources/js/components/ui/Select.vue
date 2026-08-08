@@ -16,6 +16,7 @@ const props = withDefaults(
         defaultValue?: string;
         invalid?: boolean;
         describedBy?: string;
+        disabled?: boolean;
     }>(),
     {
         id: undefined,
@@ -27,6 +28,7 @@ const props = withDefaults(
         defaultValue: undefined,
         invalid: false,
         describedBy: undefined,
+        disabled: false,
     },
 );
 
@@ -42,6 +44,7 @@ const selectId = computed(
         :name="props.name"
         :autocomplete="props.autocomplete"
         :required="props.required"
+        :disabled="props.disabled"
         :aria-invalid="props.invalid ? 'true' : undefined"
         :aria-describedby="props.describedBy"
         :class="

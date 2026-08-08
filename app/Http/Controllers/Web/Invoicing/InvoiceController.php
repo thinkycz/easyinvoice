@@ -56,15 +56,17 @@ class InvoiceController
         if ($documentType !== null && \in_array($documentType, InvoiceDocumentTypeEnum::values(), true)) { $query->where('document_type', $documentType); }
         if ($settlement !== null && \in_array($settlement, InvoicePaymentStateEnum::values(), true)) {
             $paid = '(SELECT COALESCE(SUM(invoice_payments.amount), 0) FROM invoice_payments WHERE invoice_payments.invoice_id = invoices.id AND invoice_payments.company_id = invoices.company_id AND invoice_payments.reversed_at IS NULL)';
+            $advance = '(SELECT COALESCE(SUM(invoice_advance_allocations.amount), 0) FROM invoice_advance_allocations WHERE invoice_advance_allocations.final_invoice_id = invoices.id AND invoice_advance_allocations.company_id = invoices.company_id)';
             $credited = '(SELECT COALESCE(-SUM(credit_notes.total_with_vat), 0) FROM invoices AS credit_notes WHERE credit_notes.corrected_invoice_id = invoices.id AND credit_notes.company_id = invoices.company_id AND credit_notes.document_type = \'credit_note\' AND credit_notes.status = \'issued\')';
             $adjusted = '(CASE WHEN invoices.total_with_vat - ' . $credited . ' > 0 THEN invoices.total_with_vat - ' . $credited . ' ELSE 0 END)';
-            $query->where('document_type', InvoiceDocumentTypeEnum::INVOICE->value);
+            $covered = '(' . $paid . ' + ' . $advance . ')';
+            $query->whereIn('document_type', [InvoiceDocumentTypeEnum::INVOICE->value, InvoiceDocumentTypeEnum::PROFORMA->value]);
             $query->whereIn('status', [InvoiceStatusEnum::ISSUED->value, InvoiceStatusEnum::PAID->value]);
             match (InvoicePaymentStateEnum::from($settlement)) {
-                InvoicePaymentStateEnum::UNPAID => $query->whereRaw($paid . ' = 0 AND ' . $adjusted . ' > 0'),
-                InvoicePaymentStateEnum::PARTIAL => $query->whereRaw($paid . ' > 0 AND ' . $paid . ' < ' . $adjusted),
-                InvoicePaymentStateEnum::SETTLED => $query->whereRaw($paid . ' = ' . $adjusted),
-                InvoicePaymentStateEnum::OVERPAID => $query->whereRaw($paid . ' > ' . $adjusted),
+                InvoicePaymentStateEnum::UNPAID => $query->whereRaw($covered . ' = 0 AND ' . $adjusted . ' > 0'),
+                InvoicePaymentStateEnum::PARTIAL => $query->whereRaw($covered . ' > 0 AND ' . $covered . ' < ' . $adjusted),
+                InvoicePaymentStateEnum::SETTLED => $query->whereRaw($covered . ' = ' . $adjusted),
+                InvoicePaymentStateEnum::OVERPAID => $query->whereRaw($covered . ' > ' . $adjusted),
             };
         }
         $paginator = $query->paginate(20)->withQueryString();
@@ -126,6 +128,7 @@ class InvoiceController
             'invoice' => Resolver::resolve(InvoicingDataService::class)->invoice($invoice, true),
             'email_defaults' => \in_array($invoice->getStatus(), [InvoiceStatusEnum::ISSUED, InvoiceStatusEnum::PAID], true) ? $emailService->defaults($invoice) : null,
             'email_deliveries' => $invoice->getStatus() === InvoiceStatusEnum::DRAFT ? [] : $emailService->deliveries($invoice),
+            'is_vat_payer' => $this->activeCompany()->isVatPayer(),
         ]);
     }
 
@@ -236,7 +239,11 @@ class InvoiceController
 
         return Resolver::resolveResponseFactory()->make($contents, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="' . ($invoice->getDocumentType() === InvoiceDocumentTypeEnum::CREDIT_NOTE ? 'credit-note-' : 'invoice-') . $invoice->getNumber() . '.pdf"',
+            'Content-Disposition' => 'attachment; filename="' . match ($invoice->getDocumentType()) {
+                InvoiceDocumentTypeEnum::CREDIT_NOTE => 'credit-note-',
+                InvoiceDocumentTypeEnum::PROFORMA => 'proforma-',
+                InvoiceDocumentTypeEnum::INVOICE => 'invoice-',
+            } . $invoice->getNumber() . '.pdf"',
         ]);
     }
 
