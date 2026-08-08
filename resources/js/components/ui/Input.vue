@@ -15,6 +15,8 @@ withDefaults(
         defaultValue?: string;
         invalid?: boolean;
         describedBy?: string;
+        step?: string;
+        min?: string;
     }>(),
     {
         id: undefined,
@@ -27,6 +29,8 @@ withDefaults(
         defaultValue: undefined,
         invalid: false,
         describedBy: undefined,
+        step: undefined,
+        min: undefined,
     },
 );
 </script>
@@ -42,6 +46,8 @@ withDefaults(
         :required="$props.required"
         :aria-invalid="$props.invalid ? 'true' : undefined"
         :aria-describedby="$props.describedBy"
+        :step="$props.step"
+        :min="$props.min"
         :class="
             cn(
                 'h-10 w-full rounded-xl border bg-white px-3 text-xs text-on-surface outline-none transition placeholder:text-on-surface-variant/50 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20',

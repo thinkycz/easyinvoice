@@ -1,0 +1,40 @@
+# EasyInvoice Core Implementation Plan
+
+## Phase 1: Product shell and company scope
+
+- Relocate the assistant entry page to `/assistant` while preserving conversation and agent endpoints.
+- Add company, membership, active-company state, shared props, ownership helpers, onboarding, navigation, and shared UI primitives.
+
+## Phase 2: Clients
+
+- Add company-scoped client model, validation, list/search/filter, create, detail, edit, archive, and restore.
+
+## Phase 3: Projects
+
+- Add company/client-scoped project model, validation, list/filter, create, detail, edit, and lifecycle statuses.
+
+## Phase 4: Invoice drafts
+
+- Add fixed-point calculator, invoice/item persistence, server-authoritative totals, list/filter, editor, detail, update, and draft deletion.
+
+## Phase 5: Issue and PDF
+
+- Add transactional monthly sequencing, immutable snapshots, draft-to-issued transition, private mPDF rendering, and authorized download.
+
+## Phase 6: Payments and dashboard
+
+- Add mark-paid/undo-payment transitions and invoice dashboard KPIs, recent invoices, overdue state, and shortcuts.
+
+## Phase 7: Verification
+
+- Run targeted Pest and Vitest coverage during each phase.
+- Run formatting, architecture/static analysis, unit/feature suites, type-check, build, browser smoke, and rendered PDF inspection.
+
+## Implementation Constraints
+
+- Use core scaffolding commands after dependencies are installed, then adapt generated code to the Inertia web conventions.
+- Every controller requires a mirrored feature test.
+- Every model requires explicit getters, casts, `querySelect()`, and `scopeSearch()`.
+- Every business query is scoped explicitly through the authenticated user's active company membership.
+- Multi-step writes are transactional; i18n keys are added to all three locales.
+- The existing assistant must remain behaviorally intact.

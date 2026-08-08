@@ -23,6 +23,7 @@
         "laravel/ai": "^0.8.1",
         "laravel/framework": "^13.0",
         "laravel/tinker": "^3.0",
+        "mpdf/mpdf": "^8.2",
         "thinkycz/laravel-core": "*"
     },
     "require-dev": {

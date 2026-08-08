@@ -7,6 +7,10 @@ import {
     Plus,
     MessageSquare,
     Trash2,
+    FileText,
+    Users,
+    FolderKanban,
+    Building2,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -41,6 +45,15 @@ const currentTab = computed(() => {
     if (activeUrl.value.startsWith('/settings')) {
         return 'settings';
     }
+    if (
+        activeUrl.value.startsWith('/assistant') ||
+        activeUrl.value.startsWith('/conversations')
+    )
+        return 'assistant';
+    if (activeUrl.value.startsWith('/invoices')) return 'invoices';
+    if (activeUrl.value.startsWith('/clients')) return 'clients';
+    if (activeUrl.value.startsWith('/projects')) return 'projects';
+    if (activeUrl.value.startsWith('/invoicing/company')) return 'company';
     return 'dashboard';
 });
 
@@ -103,7 +116,7 @@ function closeMobileHistory(): void {
                     href="/dashboard"
                     :class="[
                         'flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all',
-                        currentTab === 'dashboard' && !activeConversationId
+                        currentTab === 'dashboard'
                             ? 'border-r-2 border-primary bg-surface-container-low font-bold text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]'
                             : 'text-on-surface-variant hover:bg-surface-container-low',
                     ]"
@@ -113,12 +126,58 @@ function closeMobileHistory(): void {
                 </Link>
 
                 <Link
-                    href="/dashboard"
-                    class="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold text-on-surface-variant transition-all hover:bg-surface-container-low"
+                    href="/invoices"
+                    :class="[
+                        'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all',
+                        currentTab === 'invoices'
+                            ? 'bg-surface-container-low font-bold text-primary'
+                            : 'text-on-surface-variant hover:bg-surface-container-low',
+                    ]"
+                    ><FileText :size="16" />{{ t('nav.invoices') }}</Link
+                >
+                <Link
+                    href="/clients"
+                    :class="[
+                        'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all',
+                        currentTab === 'clients'
+                            ? 'bg-surface-container-low font-bold text-primary'
+                            : 'text-on-surface-variant hover:bg-surface-container-low',
+                    ]"
+                    ><Users :size="16" />{{ t('nav.clients') }}</Link
+                >
+                <Link
+                    href="/projects"
+                    :class="[
+                        'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all',
+                        currentTab === 'projects'
+                            ? 'bg-surface-container-low font-bold text-primary'
+                            : 'text-on-surface-variant hover:bg-surface-container-low',
+                    ]"
+                    ><FolderKanban :size="16" />{{ t('nav.projects') }}</Link
+                >
+                <Link
+                    href="/invoicing/company"
+                    :class="[
+                        'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all',
+                        currentTab === 'company'
+                            ? 'bg-surface-container-low font-bold text-primary'
+                            : 'text-on-surface-variant hover:bg-surface-container-low',
+                    ]"
+                    ><Building2 :size="16" />{{ t('nav.company') }}</Link
+                >
+
+                <Link
+                    href="/assistant"
+                    :class="[
+                        'flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all',
+                        currentTab === 'assistant'
+                            ? 'bg-surface-container-low font-bold text-primary'
+                            : 'text-on-surface-variant hover:bg-surface-container-low',
+                    ]"
                     :title="t('nav.new_chat')"
                 >
                     <Plus :size="16" />
-                    {{ t('nav.new_chat') }}
+                    {{ t('nav.assistant') }}
                 </Link>
 
                 <!-- Conversations History -->
@@ -222,7 +281,7 @@ function closeMobileHistory(): void {
 
             <div class="flex items-center gap-1.5">
                 <Link
-                    href="/dashboard"
+                    href="/assistant"
                     class="rounded-lg p-2 text-on-surface-variant transition-all"
                     :title="t('nav.new_chat')"
                     :aria-label="t('nav.new_chat')"
@@ -246,10 +305,10 @@ function closeMobileHistory(): void {
                     <MessageSquare :size="16" />
                 </button>
                 <Link
-                    href="/dashboard"
+                    href="/assistant"
                     :class="[
                         'rounded-lg p-2 transition-all',
-                        currentTab === 'dashboard'
+                        currentTab === 'assistant'
                             ? 'font-bold text-primary bg-surface-container-low'
                             : 'text-on-surface-variant',
                     ]"

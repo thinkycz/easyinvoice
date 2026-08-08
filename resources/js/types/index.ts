@@ -3,6 +3,117 @@ export interface AuthUser {
     email: string;
     locale: string;
     email_verified_at: string | null;
+    active_company_id: number | null;
+}
+
+export interface Company {
+    id: number;
+    legal_name: string;
+    display_name: string | null;
+    registration_number: string | null;
+    vat_number: string | null;
+    is_vat_payer: boolean;
+    street: string;
+    city: string;
+    postal_code: string;
+    country_code: string;
+    email: string;
+    phone: string | null;
+    bank_account: string;
+    bank_code: string;
+    default_due_days: number;
+}
+
+export interface Client {
+    id: number;
+    name: string;
+    registration_number: string | null;
+    vat_number: string | null;
+    street: string;
+    city: string;
+    postal_code: string;
+    country_code: string;
+    email: string | null;
+    phone: string | null;
+    payment_due_days: number | null;
+    notes: string | null;
+    archived_at: string | null;
+}
+
+export interface Project {
+    id: number;
+    client_id: number;
+    client_name: string;
+    name: string;
+    project_number: string | null;
+    contract_number: string | null;
+    hourly_rate: string | null;
+    payment_due_days: number | null;
+    status: 'active' | 'paused' | 'closed';
+    notes: string | null;
+}
+
+export interface InvoiceItem {
+    id?: number;
+    description: string;
+    quantity: string;
+    unit: string;
+    unit_price_without_vat: string;
+    vat_rate: string;
+    total_without_vat?: string;
+    total_vat?: string;
+    total_with_vat?: string;
+}
+
+export interface Invoice {
+    id: number;
+    client_id: number;
+    client_name: string;
+    project_id: number | null;
+    project_name: string | null;
+    number: string | null;
+    variable_symbol: string | null;
+    issue_date: string;
+    tax_date: string;
+    due_date: string;
+    currency: 'CZK';
+    notes: string | null;
+    total_without_vat: string;
+    total_vat: string;
+    total_with_vat: string;
+    status: 'draft' | 'issued' | 'paid';
+    issued_at: string | null;
+    paid_at: string | null;
+    overdue: boolean;
+    items?: InvoiceItem[];
+}
+
+export type InvoiceEmailStatus = 'queued' | 'sent' | 'failed';
+
+export interface InvoiceEmailDefaults {
+    recipient: string;
+    subject: string;
+    body: string;
+}
+
+export interface InvoiceEmailDelivery {
+    id: number;
+    recipient: string;
+    subject: string;
+    status: InvoiceEmailStatus;
+    queued_at: string;
+    sent_at: string | null;
+    failed_at: string | null;
+    failure_summary: string | null;
+    sent_by: string;
+}
+
+export interface Pagination<T> {
+    data: T[];
+    current_page: number;
+    last_page: number;
+    prev_page_url: string | null;
+    next_page_url: string | null;
 }
 
 export interface AppMeta {
@@ -78,6 +189,8 @@ export interface SharedProps {
     auth: {
         user: AuthUser | null;
     };
+    active_company: Company | null;
+    company_onboarding_required: boolean;
     conversations: ConversationItem[];
     flash: FlashProps;
     errors: Record<string, string>;

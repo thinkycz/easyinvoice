@@ -1,6 +1,6 @@
 {
     "app": {
-        "name": "Laravel Inertia Stack"
+        "name": "EasyInvoice"
     },
     "common": {
         "cancel": "Zrušiť",
@@ -12,7 +12,18 @@
         "open": "Otvoriť",
         "today": "Dnes",
         "weekdays": ["Po", "Ut", "St", "Št", "Pi", "So", "Ne"],
-        "yes": "Áno"
+        "yes": "Áno",
+        "save": "Uložiť",
+        "edit": "Upraviť",
+        "delete": "Zmazať",
+        "search": "Hľadať",
+        "all": "Všetko",
+        "view_all": "Zobraziť všetko",
+        "select": "Vyberte",
+        "none": "Žiadny",
+        "all_clients": "Všetci klienti",
+        "previous": "Predchádzajúca",
+        "next": "Ďalšia"
     },
     "nav": {
         "skip_to_main": "Preskočiť na hlavný obsah",
@@ -22,10 +33,15 @@
         "new_chat": "Nový chat",
         "history": "Konverzácie",
         "delete_chat": "Vymazať konverzáciu",
-        "no_chats": "Zatiaľ žiadne konverzácie"
+        "no_chats": "Zatiaľ žiadne konverzácie",
+        "assistant": "Asistent",
+        "invoices": "Faktúry",
+        "clients": "Klienti",
+        "projects": "Projekty",
+        "company": "Firma"
     },
     "brand": {
-        "subtitle": "Štartovacia sada"
+        "subtitle": "Fakturácia"
     },
     "conversations": {
         "delete_confirm": "Naozaj chcete vymazať túto konverzáciu?"
@@ -99,7 +115,109 @@
         "new_password": "Nové heslo",
         "locale": "Jazyk",
         "user": "Vy",
-        "assistant": "Asistent"
+        "assistant": "Asistent",
+        "legal_name": "Názov firmy",
+        "name": "Názov",
+        "registration_number": "IČO",
+        "vat_number": "IČ DPH",
+        "vat_payer": "Platca DPH",
+        "street": "Ulica",
+        "city": "Mesto",
+        "postal_code": "PSČ",
+        "phone": "Telefón",
+        "bank_account": "Bankový účet",
+        "bank_code": "Kód banky",
+        "due_days": "Splatnosť v dňoch",
+        "notes": "Poznámky",
+        "address": "Adresa",
+        "client": "Klient",
+        "project": "Projekt",
+        "status": "Stav",
+        "project_number": "Číslo projektu",
+        "contract_number": "Číslo zmluvy",
+        "hourly_rate": "Hodinová sadzba",
+        "issue_date": "Dátum vystavenia",
+        "tax_date": "Dátum plnenia",
+        "due_date": "Dátum splatnosti",
+        "description": "Popis",
+        "quantity": "Množstvo",
+        "unit": "Jednotka",
+        "unit_price": "Cena bez DPH",
+        "vat": "DPH"
+    },
+    "invoicing": {
+        "dashboard": {
+            "title": "Fakturácia",
+            "subtitle": "Prehľad faktúr a neuhradených platieb.",
+            "month": "Vystavené tento mesiac",
+            "unpaid": "Neuhradené",
+            "overdue": "Po splatnosti",
+            "recent": "Posledné faktúry"
+        }
+    },
+    "company": {
+        "title": "Nastavenie firmy",
+        "description": "Údaje uvádzané na českých faktúrach.",
+        "onboarding_title": "Nastavte fakturačnú firmu",
+        "onboarding_description": "Doplňte údaje pre prvú faktúru.",
+        "configure": "Nastaviť firmu"
+    },
+    "clients": {
+        "title": "Klienti",
+        "new": "Nový klient",
+        "edit": "Upraviť klienta",
+        "empty": "Žiadni klienti",
+        "active": "Aktívni",
+        "archived": "Archivovaní",
+        "archive": "Archivovať",
+        "restore": "Obnoviť"
+    },
+    "projects": {
+        "title": "Projekty",
+        "new": "Nový projekt",
+        "edit": "Upraviť projekt",
+        "empty": "Žiadne projekty"
+    },
+    "invoices": {
+        "title": "Faktúry",
+        "new": "Nová faktúra",
+        "edit": "Upraviť faktúru",
+        "empty": "Žiadne faktúry",
+        "draft": "Koncept",
+        "items": "Položky faktúry",
+        "add_item": "Pridať položku",
+        "net": "Bez DPH",
+        "total": "Celkom",
+        "issue": "Vystaviť faktúru",
+        "mark_paid": "Označiť ako uhradenú",
+        "undo_payment": "Vrátiť úhradu"
+    },
+    "invoice_email": {
+        "title": "Odoslať faktúru",
+        "description": "Upravte českú správu a odošlite nemenné PDF faktúry.",
+        "recipient": "Príjemca",
+        "subject": "Predmet",
+        "message": "Správa",
+        "attachment": "Príloha",
+        "send": "Odoslať faktúru",
+        "sending": "Zaraďujem…",
+        "send_again": "Odoslať znova",
+        "history": "História e-mailov",
+        "history_description": "Každý manuálny pokus o odoslanie zostáva uložený.",
+        "empty": "Zatiaľ nebol odoslaný žiadny e-mail",
+        "empty_description": "Keď bude faktúra pripravená, odošlite ju klientovi.",
+        "sent_by": "Spustil"
+    },
+    "status": {
+        "draft": "Koncept",
+        "issued": "Vystavená",
+        "paid": "Uhradená",
+        "active": "Aktívny",
+        "paused": "Pozastavený",
+        "closed": "Uzavretý",
+        "queued": "Vo fronte",
+        "sent": "Odoslané",
+        "failed": "Zlyhalo"
     },
     "errors": {
         "failed_response": "Nepodarilo sa vygenerovať odpoveď. Skúste to prosím znova."

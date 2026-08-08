@@ -1,6 +1,6 @@
 {
     "app": {
-        "name": "Laravel Inertia Stack"
+        "name": "EasyInvoice"
     },
     "common": {
         "cancel": "Cancel",
@@ -12,7 +12,18 @@
         "open": "Open",
         "today": "Today",
         "weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-        "yes": "Yes"
+        "yes": "Yes",
+        "save": "Save",
+        "edit": "Edit",
+        "delete": "Delete",
+        "search": "Search",
+        "all": "All",
+        "view_all": "View all",
+        "select": "Select",
+        "none": "None",
+        "all_clients": "All clients",
+        "previous": "Previous",
+        "next": "Next"
     },
     "nav": {
         "skip_to_main": "Skip to main content",
@@ -22,10 +33,15 @@
         "new_chat": "New Chat",
         "history": "Conversations",
         "delete_chat": "Delete Conversation",
-        "no_chats": "No conversations yet"
+        "no_chats": "No conversations yet",
+        "assistant": "Assistant",
+        "invoices": "Invoices",
+        "clients": "Clients",
+        "projects": "Projects",
+        "company": "Company"
     },
     "brand": {
-        "subtitle": "Starter Kit"
+        "subtitle": "Invoicing"
     },
     "conversations": {
         "delete_confirm": "Are you sure you want to delete this conversation?"
@@ -99,7 +115,109 @@
         "new_password": "New password",
         "locale": "Locale",
         "user": "You",
-        "assistant": "Assistant"
+        "assistant": "Assistant",
+        "legal_name": "Legal name",
+        "name": "Name",
+        "registration_number": "Company ID",
+        "vat_number": "VAT ID",
+        "vat_payer": "VAT payer",
+        "street": "Street",
+        "city": "City",
+        "postal_code": "Postal code",
+        "phone": "Phone",
+        "bank_account": "Bank account",
+        "bank_code": "Bank code",
+        "due_days": "Due days",
+        "notes": "Notes",
+        "address": "Address",
+        "client": "Client",
+        "project": "Project",
+        "status": "Status",
+        "project_number": "Project number",
+        "contract_number": "Contract number",
+        "hourly_rate": "Hourly rate",
+        "issue_date": "Issue date",
+        "tax_date": "Tax date",
+        "due_date": "Due date",
+        "description": "Description",
+        "quantity": "Quantity",
+        "unit": "Unit",
+        "unit_price": "Unit net price",
+        "vat": "VAT"
+    },
+    "invoicing": {
+        "dashboard": {
+            "title": "Invoicing",
+            "subtitle": "Overview of invoices and outstanding payments.",
+            "month": "Issued this month",
+            "unpaid": "Unpaid",
+            "overdue": "Overdue",
+            "recent": "Recent invoices"
+        }
+    },
+    "company": {
+        "title": "Company settings",
+        "description": "Information shown on Czech invoices.",
+        "onboarding_title": "Configure your invoicing company",
+        "onboarding_description": "Add the legal and bank details needed to issue your first invoice.",
+        "configure": "Configure company"
+    },
+    "clients": {
+        "title": "Clients",
+        "new": "New client",
+        "edit": "Edit client",
+        "empty": "No clients found",
+        "active": "Active",
+        "archived": "Archived",
+        "archive": "Archive",
+        "restore": "Restore"
+    },
+    "projects": {
+        "title": "Projects",
+        "new": "New project",
+        "edit": "Edit project",
+        "empty": "No projects found"
+    },
+    "invoices": {
+        "title": "Invoices",
+        "new": "New invoice",
+        "edit": "Edit invoice",
+        "empty": "No invoices found",
+        "draft": "Draft",
+        "items": "Invoice items",
+        "add_item": "Add item",
+        "net": "Net",
+        "total": "Total",
+        "issue": "Issue invoice",
+        "mark_paid": "Mark paid",
+        "undo_payment": "Undo payment"
+    },
+    "invoice_email": {
+        "title": "Send invoice",
+        "description": "Edit the Czech message and send the immutable invoice PDF.",
+        "recipient": "Recipient",
+        "subject": "Subject",
+        "message": "Message",
+        "attachment": "Attachment",
+        "send": "Send invoice",
+        "sending": "Queueing…",
+        "send_again": "Send again",
+        "history": "Email history",
+        "history_description": "Each manual delivery attempt is retained.",
+        "empty": "No invoice emails yet",
+        "empty_description": "Send the invoice when it is ready for the client.",
+        "sent_by": "Started by"
+    },
+    "status": {
+        "draft": "Draft",
+        "issued": "Issued",
+        "paid": "Paid",
+        "active": "Active",
+        "paused": "Paused",
+        "closed": "Closed",
+        "queued": "Queued",
+        "sent": "Sent",
+        "failed": "Failed"
     },
     "errors": {
         "failed_response": "Failed to generate response. Please try again."

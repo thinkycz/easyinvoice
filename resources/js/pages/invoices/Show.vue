@@ -1,0 +1,367 @@
+<script setup lang="ts">
+import { reactive, ref } from 'vue';
+import { Link, router } from '@inertiajs/vue3';
+import { useI18n } from 'vue-i18n';
+import AppLayout from '@/layouts/AppLayout.vue';
+import Button from '@/components/ui/Button.vue';
+import Card from '@/components/ui/Card.vue';
+import EmptyState from '@/components/ui/EmptyState.vue';
+import FieldError from '@/components/ui/FieldError.vue';
+import Input from '@/components/ui/Input.vue';
+import Label from '@/components/ui/Label.vue';
+import ModalOverlay from '@/components/ui/ModalOverlay.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
+import StatusBadge from '@/components/ui/StatusBadge.vue';
+import type {
+    Invoice,
+    InvoiceEmailDefaults,
+    InvoiceEmailDelivery,
+} from '@/types';
+
+const props = defineProps<{
+    invoice: Invoice;
+    email_defaults: InvoiceEmailDefaults | null;
+    email_deliveries: InvoiceEmailDelivery[];
+}>();
+const { t } = useI18n();
+const emailOpen = ref(false);
+const emailProcessing = ref(false);
+const emailForm = reactive<InvoiceEmailDefaults>({
+    recipient: props.email_defaults?.recipient ?? '',
+    subject: props.email_defaults?.subject ?? '',
+    body: props.email_defaults?.body ?? '',
+});
+const emailErrors = reactive<Record<string, string>>({});
+
+const money = (value: string) =>
+    new Intl.NumberFormat('cs-CZ', {
+        style: 'currency',
+        currency: 'CZK',
+    }).format(Number(value));
+const dateTime = (value: string) =>
+    new Intl.DateTimeFormat('cs-CZ', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+    }).format(new Date(value));
+const issue = () => router.post(`/invoices/${props.invoice.id}/issue`);
+const paid = () =>
+    router.post(`/invoices/${props.invoice.id}/mark-paid`, {
+        paid_at: new Date().toISOString().slice(0, 10),
+    });
+const undo = () => router.post(`/invoices/${props.invoice.id}/undo-payment`);
+const destroy = () => router.delete(`/invoices/${props.invoice.id}`);
+const clearEmailErrors = () => {
+    Object.keys(emailErrors).forEach((key) => delete emailErrors[key]);
+};
+const openEmail = () => {
+    if (!props.email_defaults) {
+        return;
+    }
+
+    Object.assign(emailForm, props.email_defaults);
+    clearEmailErrors();
+    emailOpen.value = true;
+};
+const closeEmail = () => {
+    if (!emailProcessing.value) {
+        emailOpen.value = false;
+        clearEmailErrors();
+    }
+};
+const sendEmail = () => {
+    router.post(`/invoices/${props.invoice.id}/emails`, emailForm, {
+        preserveScroll: true,
+        onStart: () => {
+            emailProcessing.value = true;
+            clearEmailErrors();
+        },
+        onError: (errors) => Object.assign(emailErrors, errors),
+        onSuccess: () => {
+            emailOpen.value = false;
+        },
+        onFinish: () => {
+            emailProcessing.value = false;
+        },
+    });
+};
+const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
+    delivery.sent_at ?? delivery.failed_at ?? delivery.queued_at;
+</script>
+
+<template>
+    <AppLayout :title="invoice.number ?? t('invoices.draft')">
+        <div class="flex h-full flex-col gap-6 overflow-y-auto pb-8">
+            <PageHeader
+                :title="invoice.number ?? t('invoices.draft')"
+                :description="invoice.client_name"
+            >
+                <template #actions>
+                    <StatusBadge :status="invoice.status">
+                        {{ t(`status.${invoice.status}`) }}
+                    </StatusBadge>
+                    <Link
+                        v-if="invoice.status === 'draft'"
+                        :href="`/invoices/${invoice.id}/edit`"
+                        class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
+                    >
+                        {{ t('common.edit') }}
+                    </Link>
+                    <button
+                        v-if="invoice.status === 'draft'"
+                        class="rounded-xl bg-primary px-4 py-2 text-xs text-white"
+                        @click="issue"
+                    >
+                        {{ t('invoices.issue') }}
+                    </button>
+                    <a
+                        v-if="invoice.status !== 'draft'"
+                        :href="`/invoices/${invoice.id}/pdf`"
+                        class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
+                    >
+                        PDF
+                    </a>
+                    <button
+                        v-if="invoice.status !== 'draft'"
+                        class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
+                        @click="openEmail"
+                    >
+                        {{ t('invoice_email.send') }}
+                    </button>
+                    <button
+                        v-if="invoice.status === 'issued'"
+                        class="rounded-xl bg-primary px-4 py-2 text-xs text-white"
+                        @click="paid"
+                    >
+                        {{ t('invoices.mark_paid') }}
+                    </button>
+                    <button
+                        v-if="invoice.status === 'paid'"
+                        class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
+                        @click="undo"
+                    >
+                        {{ t('invoices.undo_payment') }}
+                    </button>
+                </template>
+            </PageHeader>
+
+            <Card>
+                <dl class="grid gap-4 text-sm sm:grid-cols-3">
+                    <div>
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('fields.issue_date') }}
+                        </dt>
+                        <dd>{{ invoice.issue_date }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('fields.due_date') }}
+                        </dt>
+                        <dd
+                            :class="
+                                invoice.overdue
+                                    ? 'font-bold text-error-red'
+                                    : ''
+                            "
+                        >
+                            {{ invoice.due_date }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('fields.project') }}
+                        </dt>
+                        <dd>{{ invoice.project_name || '—' }}</dd>
+                    </div>
+                </dl>
+            </Card>
+
+            <Card>
+                <div
+                    v-for="item in invoice.items"
+                    :key="item.id"
+                    class="grid grid-cols-[1fr_auto] gap-3 border-b border-outline-glass py-3 text-sm"
+                >
+                    <span>
+                        {{ item.description }} · {{ item.quantity }}
+                        {{ item.unit }}
+                    </span>
+                    <strong>{{ money(item.total_with_vat ?? '0') }}</strong>
+                </div>
+                <div class="mt-4 flex flex-wrap justify-end gap-6 text-sm">
+                    <span>
+                        {{ t('invoices.net') }}:
+                        <strong>{{ money(invoice.total_without_vat) }}</strong>
+                    </span>
+                    <span>
+                        {{ t('fields.vat') }}:
+                        <strong>{{ money(invoice.total_vat) }}</strong>
+                    </span>
+                    <span>
+                        {{ t('invoices.total') }}:
+                        <strong>{{ money(invoice.total_with_vat) }}</strong>
+                    </span>
+                </div>
+            </Card>
+
+            <Card v-if="invoice.status !== 'draft'">
+                <div class="mb-4 flex items-center justify-between gap-3">
+                    <div>
+                        <h2 class="font-heading text-lg font-bold">
+                            {{ t('invoice_email.history') }}
+                        </h2>
+                        <p class="text-xs text-on-surface-variant">
+                            {{ t('invoice_email.history_description') }}
+                        </p>
+                    </div>
+                    <Button class="shrink-0" @click="openEmail">
+                        {{ t('invoice_email.send_again') }}
+                    </Button>
+                </div>
+                <EmptyState
+                    v-if="email_deliveries.length === 0"
+                    :title="t('invoice_email.empty')"
+                    :description="t('invoice_email.empty_description')"
+                />
+                <div v-else class="divide-y divide-outline-glass">
+                    <div
+                        v-for="delivery in email_deliveries"
+                        :key="delivery.id"
+                        class="grid gap-3 py-4 text-xs sm:grid-cols-[1fr_auto] sm:items-center"
+                    >
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <strong class="truncate text-sm">
+                                    {{ delivery.recipient }}
+                                </strong>
+                                <StatusBadge :status="delivery.status">
+                                    {{ t(`status.${delivery.status}`) }}
+                                </StatusBadge>
+                            </div>
+                            <p class="mt-1 truncate text-on-surface-variant">
+                                {{ delivery.subject }}
+                            </p>
+                            <p
+                                v-if="delivery.failure_summary"
+                                class="mt-1 text-error-red"
+                            >
+                                {{ delivery.failure_summary }}
+                            </p>
+                        </div>
+                        <div class="text-on-surface-variant sm:text-right">
+                            <div>
+                                {{ dateTime(deliveryTimestamp(delivery)) }}
+                            </div>
+                            <div>
+                                {{ t('invoice_email.sent_by') }}:
+                                {{ delivery.sent_by }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </Card>
+
+            <button
+                v-if="invoice.status === 'draft'"
+                class="self-start text-xs text-error-red"
+                @click="destroy"
+            >
+                {{ t('common.delete') }}
+            </button>
+        </div>
+
+        <ModalOverlay
+            :open="emailOpen"
+            labelled-by="invoice-email-title"
+            panel-class="max-w-xl"
+            @close="closeEmail"
+        >
+            <form class="grid gap-4" @submit.prevent="sendEmail">
+                <div>
+                    <h2
+                        id="invoice-email-title"
+                        class="font-heading text-xl font-bold"
+                    >
+                        {{ t('invoice_email.title') }}
+                    </h2>
+                    <p class="mt-1 text-xs text-on-surface-variant">
+                        {{ t('invoice_email.description') }}
+                    </p>
+                </div>
+                <div>
+                    <Label for="invoice-email-recipient" required>
+                        {{ t('invoice_email.recipient') }}
+                    </Label>
+                    <Input
+                        id="invoice-email-recipient"
+                        v-model="emailForm.recipient"
+                        type="email"
+                        required
+                        :invalid="Boolean(emailErrors.recipient)"
+                        described-by="invoice-email-recipient-error"
+                    />
+                    <FieldError
+                        id="invoice-email-recipient-error"
+                        :message="emailErrors.recipient"
+                    />
+                </div>
+                <div>
+                    <Label for="invoice-email-subject" required>
+                        {{ t('invoice_email.subject') }}
+                    </Label>
+                    <Input
+                        id="invoice-email-subject"
+                        v-model="emailForm.subject"
+                        required
+                        :invalid="Boolean(emailErrors.subject)"
+                        described-by="invoice-email-subject-error"
+                    />
+                    <FieldError
+                        id="invoice-email-subject-error"
+                        :message="emailErrors.subject"
+                    />
+                </div>
+                <div>
+                    <Label for="invoice-email-body" required>
+                        {{ t('invoice_email.message') }}
+                    </Label>
+                    <textarea
+                        id="invoice-email-body"
+                        v-model="emailForm.body"
+                        required
+                        :aria-invalid="emailErrors.body ? 'true' : undefined"
+                        aria-describedby="invoice-email-body-error"
+                        class="min-h-40 w-full rounded-xl border border-outline-glass bg-white p-3 text-xs outline-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
+                    />
+                    <FieldError
+                        id="invoice-email-body-error"
+                        :message="emailErrors.body"
+                    />
+                </div>
+                <div
+                    class="rounded-xl border border-outline-glass bg-surface-container-low p-3 text-xs"
+                >
+                    <strong>{{ t('invoice_email.attachment') }}</strong>
+                    <div class="mt-1 text-on-surface-variant">
+                        invoice-{{ invoice.number }}.pdf · application/pdf
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <Button
+                        class="border-outline-glass bg-white text-on-surface shadow-none"
+                        :disabled="emailProcessing"
+                        @click="closeEmail"
+                    >
+                        {{ t('common.cancel') }}
+                    </Button>
+                    <Button type="submit" :disabled="emailProcessing">
+                        {{
+                            emailProcessing
+                                ? t('invoice_email.sending')
+                                : t('invoice_email.send')
+                        }}
+                    </Button>
+                </div>
+            </form>
+        </ModalOverlay>
+    </AppLayout>
+</template>

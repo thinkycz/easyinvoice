@@ -6,6 +6,8 @@ namespace App\Models;
 
 use App\Http\Resources\UserResource;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Resources\JsonApi\JsonApiResource;
 use Illuminate\Support\Carbon;
@@ -37,6 +39,34 @@ class User extends BaseUser implements MustVerifyEmail
     {
         return $this->hasMany(Conversation::class, 'user_id')
             ->orderBy('updated_at', 'desc');
+    }
+
+    /**
+     * Active company relationship.
+     *
+     * @return BelongsTo<Company, $this>
+     */
+    public function activeCompany(): BelongsTo
+    {
+        return $this->belongsTo(Company::class, 'active_company_id');
+    }
+
+    /**
+     * Company memberships relationship.
+     *
+     * @return BelongsToMany<Company, $this>
+     */
+    public function companies(): BelongsToMany
+    {
+        return $this->belongsToMany(Company::class)->withTimestamps();
+    }
+
+    /**
+     * Active company id getter.
+     */
+    public function getActiveCompanyId(): int|null
+    {
+        return $this->assertNullableInt('active_company_id');
     }
 
     /**
@@ -97,6 +127,7 @@ class User extends BaseUser implements MustVerifyEmail
     protected function casts(): array
     {
         return [
+            'active_company_id' => 'integer',
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];

@@ -1,6 +1,6 @@
 {
     "app": {
-        "name": "Laravel Inertia Stack"
+        "name": "EasyInvoice"
     },
     "common": {
         "cancel": "Zrušit",
@@ -12,7 +12,18 @@
         "open": "Otevřít",
         "today": "Dnes",
         "weekdays": ["Po", "Út", "St", "Čt", "Pá", "So", "Ne"],
-        "yes": "Ano"
+        "yes": "Ano",
+        "save": "Uložit",
+        "edit": "Upravit",
+        "delete": "Smazat",
+        "search": "Hledat",
+        "all": "Vše",
+        "view_all": "Zobrazit vše",
+        "select": "Vyberte",
+        "none": "Žádný",
+        "all_clients": "Všichni klienti",
+        "previous": "Předchozí",
+        "next": "Další"
     },
     "nav": {
         "skip_to_main": "Přeskočit na hlavní obsah",
@@ -22,10 +33,15 @@
         "new_chat": "Nový chat",
         "history": "Konverzace",
         "delete_chat": "Smazat konverzaci",
-        "no_chats": "Zatím žádné konverzace"
+        "no_chats": "Zatím žádné konverzace",
+        "assistant": "Asistent",
+        "invoices": "Faktury",
+        "clients": "Klienti",
+        "projects": "Projekty",
+        "company": "Firma"
     },
     "brand": {
-        "subtitle": "Startovací sada"
+        "subtitle": "Fakturace"
     },
     "conversations": {
         "delete_confirm": "Opravdu chcete smazat tuto konverzaci?"
@@ -99,7 +115,109 @@
         "new_password": "Nové heslo",
         "locale": "Jazyk",
         "user": "Vy",
-        "assistant": "Asistent"
+        "assistant": "Asistent",
+        "legal_name": "Název firmy",
+        "name": "Název",
+        "registration_number": "IČO",
+        "vat_number": "DIČ",
+        "vat_payer": "Plátce DPH",
+        "street": "Ulice",
+        "city": "Město",
+        "postal_code": "PSČ",
+        "phone": "Telefon",
+        "bank_account": "Bankovní účet",
+        "bank_code": "Kód banky",
+        "due_days": "Splatnost ve dnech",
+        "notes": "Poznámky",
+        "address": "Adresa",
+        "client": "Klient",
+        "project": "Projekt",
+        "status": "Stav",
+        "project_number": "Číslo projektu",
+        "contract_number": "Číslo smlouvy",
+        "hourly_rate": "Hodinová sazba",
+        "issue_date": "Datum vystavení",
+        "tax_date": "Datum plnění",
+        "due_date": "Datum splatnosti",
+        "description": "Popis",
+        "quantity": "Množství",
+        "unit": "Jednotka",
+        "unit_price": "Cena bez DPH",
+        "vat": "DPH"
+    },
+    "invoicing": {
+        "dashboard": {
+            "title": "Fakturace",
+            "subtitle": "Přehled faktur a neuhrazených plateb.",
+            "month": "Vystaveno tento měsíc",
+            "unpaid": "Neuhrazeno",
+            "overdue": "Po splatnosti",
+            "recent": "Poslední faktury"
+        }
+    },
+    "company": {
+        "title": "Nastavení firmy",
+        "description": "Údaje uváděné na českých fakturách.",
+        "onboarding_title": "Nastavte fakturační firmu",
+        "onboarding_description": "Doplňte údaje pro první fakturu.",
+        "configure": "Nastavit firmu"
+    },
+    "clients": {
+        "title": "Klienti",
+        "new": "Nový klient",
+        "edit": "Upravit klienta",
+        "empty": "Žádní klienti",
+        "active": "Aktivní",
+        "archived": "Archivovaní",
+        "archive": "Archivovat",
+        "restore": "Obnovit"
+    },
+    "projects": {
+        "title": "Projekty",
+        "new": "Nový projekt",
+        "edit": "Upravit projekt",
+        "empty": "Žádné projekty"
+    },
+    "invoices": {
+        "title": "Faktury",
+        "new": "Nová faktura",
+        "edit": "Upravit fakturu",
+        "empty": "Žádné faktury",
+        "draft": "Koncept",
+        "items": "Položky faktury",
+        "add_item": "Přidat položku",
+        "net": "Bez DPH",
+        "total": "Celkem",
+        "issue": "Vystavit fakturu",
+        "mark_paid": "Označit jako uhrazenou",
+        "undo_payment": "Vrátit úhradu"
+    },
+    "invoice_email": {
+        "title": "Odeslat fakturu",
+        "description": "Upravte českou zprávu a odešlete neměnné PDF faktury.",
+        "recipient": "Příjemce",
+        "subject": "Předmět",
+        "message": "Zpráva",
+        "attachment": "Příloha",
+        "send": "Odeslat fakturu",
+        "sending": "Zařazuji…",
+        "send_again": "Odeslat znovu",
+        "history": "Historie e-mailů",
+        "history_description": "Každý ruční pokus o odeslání zůstává uložený.",
+        "empty": "Zatím nebyl odeslán žádný e-mail",
+        "empty_description": "Až bude faktura připravená, odešlete ji klientovi.",
+        "sent_by": "Spustil"
+    },
+    "status": {
+        "draft": "Koncept",
+        "issued": "Vystavená",
+        "paid": "Uhrazená",
+        "active": "Aktivní",
+        "paused": "Pozastavený",
+        "closed": "Uzavřený",
+        "queued": "Ve frontě",
+        "sent": "Odesláno",
+        "failed": "Selhalo"
     },
     "errors": {
         "failed_response": "Nepodařilo se vygenerovat odpověď. Zkuste to prosím znovu."

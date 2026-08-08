@@ -10,6 +10,7 @@ async function register(page: Page) {
     await page.getByLabel('Locale').selectOption('en');
     await page.getByRole('button', { name: 'Register' }).click();
     await page.waitForURL(/\/dashboard/);
+    await page.goto('/assistant');
 }
 
 test.describe('Assistant chat UI', () => {

@@ -16,8 +16,8 @@ use Thinkycz\LaravelCore\Support\Typer;
     $user = Typer::assertInstance(UserFactory::new()->createOne(), User::class);
 
     $response = $this->be($user, 'users')->get('/dashboard', $this->inertiaHeaders());
-
     $response->assertOk();
-    $response->assertJsonPath('component', 'Dashboard');
+    $response->assertJsonPath('component', 'invoicing/Dashboard');
+    $response->assertJsonPath('props.company_onboarding_required', true);
     $response->assertJsonPath('props.auth.user.email', $user->getEmail());
 });

@@ -1,0 +1,24 @@
+# EasyInvoice Core Traceability Matrix
+
+| Req ID | Requirement                                              | Phase | Status | Verification                        |
+| ------ | -------------------------------------------------------- | ----: | ------ | ----------------------------------- |
+| R1     | Assistant remains operational at `/assistant`            |     1 | done   | controller + assistant regressions  |
+| R2     | `/dashboard` is the invoice overview                     |  1, 6 | done   | feature + browser workflow          |
+| R3     | Company membership and active-company isolation          |     1 | done   | ownership feature tests             |
+| R4     | First-company onboarding and settings                    |     1 | done   | feature + browser workflow          |
+| R5     | Client CRUD, search, archive, restore                    |     2 | done   | controller feature tests            |
+| R6     | Optional projects with status and defaults               |     3 | done   | controller + due-date behavior      |
+| R7     | Standard CZK draft invoice workflow                      |     4 | done   | lifecycle feature + browser test    |
+| R8     | Server-authoritative fixed-point VAT totals              |     4 | done   | PHP/Vitest shared fixture           |
+| R9     | Transactional `YYMMNNN` issuing                          |     5 | done   | issue lifecycle test                |
+| R10    | Immutable company/client/bank snapshots                  |     5 | done   | persisted snapshot assertion        |
+| R11    | Authorized private Czech PDF                             |     5 | done   | response + visual render inspection |
+| R12    | Manual paid and undo-paid lifecycle                      |     6 | done   | lifecycle feature + browser test    |
+| R13    | Dashboard totals, overdue count, recent invoices         |     6 | done   | controller query coverage           |
+| R14    | Three-locale UI parity                                   |   1-6 | done   | i18n parity + type-check            |
+| R15    | Existing auth/settings/conversation regressions avoided  |     7 | done   | full Pest suite                     |
+| R16    | Deferred functionality does not enter MVP silently       |   1-7 | done   | tracker review                      |
+| R17    | Issued and paid invoices support repeatable manual email |     8 | done   | controller feature tests            |
+| R18    | Email attempts are company-scoped and auditable          |     8 | done   | ownership + history tests           |
+| R19    | Queued email uses configured sender and snapshot PDF     |     8 | done   | notification + PDF tests            |
+| R20    | Composer and history use the existing app design/i18n    |     8 | done   | type-check; browser check pending   |

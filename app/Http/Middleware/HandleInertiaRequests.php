@@ -6,6 +6,8 @@ namespace App\Http\Middleware;
 
 use App\Ai\ConversationRepository;
 use App\Models\User;
+use App\Services\CompanyAccessService;
+use App\Services\InvoicingDataService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Middleware;
@@ -45,6 +47,18 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => fn(): array|null => $this->user(),
             ],
+            'active_company' => function () use ($request): array|null {
+                $user = $request->user();
+                if (!$user instanceof User) {
+                    return null;
+                }
+
+                $company = Resolver::resolve(CompanyAccessService::class)->activeForUser($user);
+
+                return $company === null ? null : Resolver::resolve(InvoicingDataService::class)->company($company);
+            },
+            'company_onboarding_required' => fn(): bool => $request->user() instanceof User &&
+                Resolver::resolve(CompanyAccessService::class)->activeForUser($request->user()) === null,
             'conversations' => fn(): array => $request->user() instanceof User
                 ? Resolver::resolve(ConversationRepository::class)->recentForSidebar($request->user())
                 : [],
@@ -98,6 +112,7 @@ class HandleInertiaRequests extends Middleware
             'email' => $user->getEmail(),
             'locale' => $user->getLocale(),
             'email_verified_at' => $user->getEmailVerifiedAt()?->toJSON(),
+            'active_company_id' => $user->getActiveCompanyId(),
         ];
     }
 }

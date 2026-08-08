@@ -1,0 +1,32 @@
+# EasyInvoice Core Source Summary
+
+## Sources
+
+- Approved migration plan supplied in the Codex task on 2026-08-07.
+- Legacy implementation: `radekhulan/myinvoice`, including its schema, invoice specification, invoice workflow, editor behavior, calculator, sequencing, snapshots, and tenant membership.
+- Destination conventions: `AGENTS.md`, `docs/guidelines.md`, architecture tests, existing Inertia pages/layouts, and shared UI components.
+
+## MVP
+
+- Keep the existing assistant and conversation behavior, moving its entry page to `/assistant`.
+- Make `/dashboard` the invoicing overview.
+- Add company membership and one active company per user.
+- Deliver Czech company, client, optional project, and standard CZK invoice workflows.
+- Support VAT-payer/non-VAT calculation, draft/issued/paid states, immutable issue snapshots, monthly numbering, private PDF generation, and manual payment reversal.
+- Reimplement behavior only; do not import legacy data.
+
+## Source Decisions
+
+- Destination repository rules override legacy architecture and controller patterns.
+- Invoicing is an Inertia web surface; no new JSON API is part of this MVP.
+- The new app design system owns page styling. Legacy UI/CSS is reference-only.
+- `Company`, `Client`, `Project`, and `Invoice` are the canonical domain terms.
+- UI translations remain synchronized across Czech, English, and Slovak; MVP PDFs are Czech-only.
+
+## Deferred
+
+Legacy import, multiple-company UI, membership roles, custom numbering, ARES/VIES, foreign currencies and tax modes, advanced invoice types/payments, email, banking, recurring billing, purchases, tax/reporting, CRM, documents, and auxiliary modules.
+
+## Tooling Gap
+
+Laravel Boost's `search-docs` tool and the referenced `inertia-vue-development` skill were not exposed in this session. Installed source, repository conventions, and official Laravel 13/Inertia 3 documentation are the fallback sources.

@@ -33,6 +33,7 @@ class UserFactory extends Factory
             'password' => static::$password ??= 'password',
             'remember_token' => Str::random(10),
             'locale' => Config::inject()->assertString('app.locale'),
+            'active_company_id' => null,
         ];
     }
 
