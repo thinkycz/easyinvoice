@@ -12,6 +12,10 @@ enum InvoiceDocumentTypeEnum: string
 
     case CREDIT_NOTE = 'credit_note';
 
+    case ADVANCE_TAX_DOCUMENT = 'advance_tax_document';
+
+    case ADVANCE_TAX_CORRECTION = 'advance_tax_correction';
+
     /**
      * Get possible values.
      *

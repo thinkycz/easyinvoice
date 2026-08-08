@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\InvoiceDocumentTypeEnum;
+use App\Enums\InvoiceEmailStatusEnum;
 use App\Enums\InvoicePaymentStateEnum;
+use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\InvoiceEmailDelivery;
 use App\Models\User;
+use App\Notifications\InvoiceEmailNotification;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Carbon;
 use Thinkycz\LaravelCore\Support\Resolver;
 use Thinkycz\LaravelCore\Support\Typer;
@@ -26,6 +30,26 @@ class InvoiceEmailService
         $client = Typer::assertArray($invoice->getClientSnapshot());
         $companyName = Typer::assertString($company['legal_name'] ?? null);
         $number = Typer::assertString($invoice->getNumber());
+        if (\in_array($invoice->getDocumentType(), [InvoiceDocumentTypeEnum::ADVANCE_TAX_DOCUMENT, InvoiceDocumentTypeEnum::ADVANCE_TAX_CORRECTION], true)) {
+            $isCorrection = $invoice->getDocumentType() === InvoiceDocumentTypeEnum::ADVANCE_TAX_CORRECTION;
+
+            return [
+                'recipient' => Typer::assertNullableString($client['email'] ?? null) ?? '',
+                'subject' => Typer::assertString(\__($isCorrection
+                    ? 'Opravný daňový doklad k přijaté platbě :number – :company'
+                    : 'Daňový doklad k přijaté platbě :number – :company', [
+                        'number' => $number, 'company' => $companyName,
+                    ])),
+                'body' => Typer::assertString(\__($isCorrection
+                    ? 'Advance tax correction email default body.'
+                    : 'Advance tax document email default body.', [
+                        'number' => $number,
+                        'total' => \number_format(\abs((float) $invoice->getTotalWithVat()), 2, ',', ' '),
+                        'tax_date' => Typer::assertInstance($invoice->getTaxDate(), Carbon::class)->format('d. m. Y'),
+                        'company' => $companyName,
+                    ])),
+            ];
+        }
         if ($invoice->getDocumentType() === InvoiceDocumentTypeEnum::CREDIT_NOTE) {
             return [
                 'recipient' => Typer::assertNullableString($client['email'] ?? null) ?? '',
@@ -73,6 +97,28 @@ class InvoiceEmailService
                 'company' => $companyName,
             ])),
         ];
+    }
+
+    /**
+     * Queue immutable document delivery when its snapshot contains a recipient.
+     */
+    public function queueAutomatic(Invoice $invoice, Company $company, User $user): InvoiceEmailDelivery|null
+    {
+        $defaults = $this->defaults($invoice);
+        if ($defaults['recipient'] === '') {
+            return null;
+        }
+        $delivery = InvoiceEmailDelivery::query()->create([
+            'company_id' => $company->getKey(), 'invoice_id' => $invoice->getKey(), 'sent_by_user_id' => $user->getKey(),
+            'recipient' => $defaults['recipient'], 'reply_to' => $company->getEmail(), 'subject' => $defaults['subject'],
+            'body' => $defaults['body'], 'status' => InvoiceEmailStatusEnum::QUEUED->value, 'queued_at' => Carbon::now(),
+        ]);
+        Resolver::resolveNotificationFactory()->send(
+            (new AnonymousNotifiable())->route('mail', $delivery->getRecipient()),
+            new InvoiceEmailNotification($delivery->getKey()),
+        );
+
+        return $delivery;
     }
 
     /**

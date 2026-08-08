@@ -17,6 +17,7 @@ defineProps<{
         overdue_count: number;
         open_proformas: string;
         open_proformas_count: number;
+        advance_tax_compliance_count: number;
     } | null;
     recent_invoices: Invoice[];
 }>();
@@ -68,7 +69,7 @@ const badgeStatus = (invoice: Invoice) =>
                 >
             </EmptyState>
             <template v-else-if="metrics">
-                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                     <Card
                         ><p class="text-xs text-on-surface-variant">
                             {{ t('invoicing.dashboard.month') }}
@@ -76,6 +77,27 @@ const badgeStatus = (invoice: Invoice) =>
                         <p class="mt-2 text-xl font-bold">
                             {{ money(metrics.current_month_issued) }}
                         </p></Card
+                    >
+                    <Card
+                        ><p class="text-xs text-on-surface-variant">
+                            {{ t('advance_tax.compliance_queue') }}
+                        </p>
+                        <p
+                            class="mt-2 text-xl font-bold"
+                            :class="
+                                metrics.advance_tax_compliance_count
+                                    ? 'text-error-red'
+                                    : ''
+                            "
+                        >
+                            {{ metrics.advance_tax_compliance_count }}
+                        </p>
+                        <Link
+                            href="/advance-tax-documents"
+                            class="mt-2 inline-block text-xs font-semibold text-primary"
+                        >
+                            {{ t('common.view_all') }}
+                        </Link></Card
                     >
                     <Card
                         ><p class="text-xs text-on-surface-variant">

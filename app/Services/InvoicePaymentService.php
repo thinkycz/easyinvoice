@@ -11,6 +11,7 @@ use App\Enums\InvoiceStatusEnum;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\InvoiceAdvanceAllocation;
+use App\Models\InvoiceAdvanceTaxDocument;
 use App\Models\InvoicePayment;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -39,6 +40,8 @@ class InvoicePaymentService
         return DB::transaction(function () use ($invoice, $company, $user, $amount, $paidOn, $source, $variableSymbol, $reference, $note): InvoicePayment {
             $locked = $this->lockInvoice($invoice, $company);
             $this->assertPayable($locked);
+            $advanceTaxDocuments = new AdvanceTaxDocumentService();
+            $requiresAdvanceTaxDocument = $advanceTaxDocuments->requiresForPayment($locked, $company);
             if ($this->toCents($amount) <= 0) { throw new ConflictHttpException('Payment amount must be positive.'); }
 
             $payment = InvoicePayment::query()->create([
@@ -47,6 +50,9 @@ class InvoicePaymentService
                 'paid_on' => $paidOn, 'source' => $source->value, 'variable_symbol' => $variableSymbol,
                 'reference' => $reference, 'note' => $note,
             ]);
+            if ($requiresAdvanceTaxDocument) {
+                $advanceTaxDocuments->issueForPayment($locked, $payment, $company, $user);
+            }
             $this->synchronize($locked);
 
             return Typer::assertInstance($payment->refresh(), InvoicePayment::class);
@@ -61,6 +67,8 @@ class InvoicePaymentService
         return DB::transaction(function () use ($invoice, $company, $user, $paidOn): InvoicePayment {
             $locked = $this->lockInvoice($invoice, $company);
             $this->assertPayable($locked);
+            $advanceTaxDocuments = new AdvanceTaxDocumentService();
+            $requiresAdvanceTaxDocument = $advanceTaxDocuments->requiresForPayment($locked, $company);
             $summary = $this->summary($locked);
             $amountDue = $this->toCents($summary['amount_due']);
             if ($amountDue <= 0) { throw new ConflictHttpException('Invoice has no outstanding balance.'); }
@@ -71,6 +79,9 @@ class InvoicePaymentService
                 'paid_on' => $paidOn, 'source' => InvoicePaymentSourceEnum::MARK_PAID->value,
                 'variable_symbol' => $locked->getVariableSymbol(), 'reference' => null, 'note' => null,
             ]);
+            if ($requiresAdvanceTaxDocument) {
+                $advanceTaxDocuments->issueForPayment($locked, $payment, $company, $user);
+            }
             $this->synchronize($locked);
 
             return Typer::assertInstance($payment->refresh(), InvoicePayment::class);
@@ -97,6 +108,9 @@ class InvoicePaymentService
             $lockedPayment->update([
                 'reversed_at' => Carbon::now(), 'reversed_by_user_id' => $user->getKey(), 'reversal_reason' => $reason,
             ]);
+            if (InvoiceAdvanceTaxDocument::query()->where('invoice_payment_id', $lockedPayment->getKey())->exists()) {
+                (new AdvanceTaxDocumentService())->correctForReversal($lockedInvoice, $lockedPayment, $company, $user);
+            }
             $this->synchronize($lockedInvoice);
 
             return Typer::assertInstance($lockedPayment->refresh(), InvoicePayment::class);
@@ -124,6 +138,9 @@ class InvoicePaymentService
                 'reversed_at' => Carbon::now(), 'reversed_by_user_id' => $user->getKey(),
                 'reversal_reason' => Typer::assertString(\__('Payment reversed with invoice shortcut.')),
             ]);
+            if (InvoiceAdvanceTaxDocument::query()->where('invoice_payment_id', $payment->getKey())->exists()) {
+                (new AdvanceTaxDocumentService())->correctForReversal($lockedInvoice, $payment, $company, $user);
+            }
             $this->synchronize($lockedInvoice);
 
             return Typer::assertInstance($payment->refresh(), InvoicePayment::class);

@@ -60,6 +60,9 @@ class InvoiceIssueService
                     ? InvoiceSequenceTypeEnum::PROFORMA
                     : InvoiceSequenceTypeEnum::OFFICIAL,
             );
+            if ($locked->getDocumentType() === InvoiceDocumentTypeEnum::INVOICE && $locked->getSourceProformaId() !== null) {
+                (new InvoiceVatSettlementService())->persistForFinal($locked, $company);
+            }
             $advanceApplied = $this->allocateAdvances($locked, $company);
             $locked->update([
                 'number' => $number,

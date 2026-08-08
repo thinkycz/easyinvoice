@@ -53,6 +53,12 @@ const cancellationOpen = ref(false);
 const cancellationProcessing = ref(false);
 const cancellationErrors = reactive<Record<string, string>>({});
 const cancellationForm = reactive({ reason: '' });
+const isPayableDocument =
+    props.invoice.document_type === 'invoice' ||
+    props.invoice.document_type === 'proforma';
+const isAdvanceTaxDocument =
+    props.invoice.document_type === 'advance_tax_document' ||
+    props.invoice.document_type === 'advance_tax_correction';
 
 const money = (value: string) =>
     new Intl.NumberFormat('cs-CZ', {
@@ -290,7 +296,7 @@ const cancelInvoice = () => {
                     </button>
                     <button
                         v-if="
-                            invoice.document_type !== 'credit_note' &&
+                            isPayableDocument &&
                             !(
                                 invoice.document_type === 'proforma' &&
                                 invoice.final_invoice_id
@@ -306,7 +312,7 @@ const cancelInvoice = () => {
                     <button
                         v-if="
                             invoice.status === 'issued' &&
-                            invoice.document_type !== 'credit_note' &&
+                            isPayableDocument &&
                             !(
                                 invoice.document_type === 'proforma' &&
                                 invoice.final_invoice_id
@@ -397,6 +403,80 @@ const cancelInvoice = () => {
                 </div>
             </Card>
 
+            <Card v-if="invoice.advance_tax_source">
+                <h2 class="font-heading text-lg font-bold">
+                    {{ t('advance_tax.source_relationship') }}
+                </h2>
+                <div class="mt-3 flex flex-wrap gap-4 text-sm">
+                    <Link
+                        :href="`/invoices/${invoice.advance_tax_source.proforma_id}`"
+                        class="font-semibold text-primary"
+                    >
+                        {{ t('advance_tax.source_proforma') }}:
+                        {{ invoice.advance_tax_source.proforma_number }}
+                    </Link>
+                    <Link
+                        v-if="
+                            invoice.document_type ===
+                                'advance_tax_correction' &&
+                            invoice.advance_tax_source.original_document_id
+                        "
+                        :href="`/invoices/${invoice.advance_tax_source.original_document_id}`"
+                        class="font-semibold text-primary"
+                    >
+                        {{ t('advance_tax.corrected_document') }}:
+                        {{
+                            invoice.advance_tax_source.original_document_number
+                        }}
+                    </Link>
+                    <Link
+                        v-if="
+                            invoice.document_type === 'advance_tax_document' &&
+                            invoice.advance_tax_source.correction_document_id
+                        "
+                        :href="`/invoices/${invoice.advance_tax_source.correction_document_id}`"
+                        class="font-semibold text-primary"
+                    >
+                        {{ t('advance_tax.correction_document') }}:
+                        {{
+                            invoice.advance_tax_source
+                                .correction_document_number
+                        }}
+                    </Link>
+                </div>
+            </Card>
+
+            <Card
+                v-if="
+                    invoice.document_type === 'proforma' &&
+                    invoice.advance_tax_documents?.length
+                "
+            >
+                <h2 class="font-heading text-lg font-bold">
+                    {{ t('advance_tax.documents') }}
+                </h2>
+                <div class="mt-3 divide-y divide-outline-glass text-sm">
+                    <div
+                        v-for="document in invoice.advance_tax_documents"
+                        :key="document.payment_id"
+                        class="flex flex-wrap gap-3 py-3"
+                    >
+                        <Link
+                            :href="`/invoices/${document.original_document_id}`"
+                            class="font-semibold text-primary"
+                            >{{ document.original_document_number }}</Link
+                        >
+                        <span>{{ document.paid_on }}</span>
+                        <Link
+                            v-if="document.correction_document_id"
+                            :href="`/invoices/${document.correction_document_id}`"
+                            class="font-semibold text-primary"
+                            >{{ document.correction_document_number }}</Link
+                        >
+                    </div>
+                </div>
+            </Card>
+
             <Card>
                 <dl class="grid gap-4 text-sm sm:grid-cols-3">
                     <div>
@@ -404,6 +484,12 @@ const cancelInvoice = () => {
                             {{ t('fields.issue_date') }}
                         </dt>
                         <dd>{{ invoice.issue_date }}</dd>
+                    </div>
+                    <div v-if="isAdvanceTaxDocument">
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('advance_tax.payment_date') }}
+                        </dt>
+                        <dd>{{ invoice.tax_date }}</dd>
                     </div>
                     <div>
                         <dt class="text-xs text-on-surface-variant">
@@ -426,6 +512,94 @@ const cancelInvoice = () => {
                         <dd>{{ invoice.project_name || '—' }}</dd>
                     </div>
                 </dl>
+            </Card>
+
+            <Card v-if="isAdvanceTaxDocument">
+                <h2 class="font-heading text-lg font-bold">
+                    {{ t('advance_tax.vat_breakdown') }}
+                </h2>
+                <div class="mt-4 overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead
+                            class="text-left text-xs text-on-surface-variant"
+                        >
+                            <tr>
+                                <th class="pb-2">{{ t('fields.vat') }}</th>
+                                <th class="pb-2 text-right">
+                                    {{ t('invoices.net') }}
+                                </th>
+                                <th class="pb-2 text-right">
+                                    {{ t('fields.vat') }}
+                                </th>
+                                <th class="pb-2 text-right">
+                                    {{ t('invoices.total') }}
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr
+                                v-for="line in invoice.advance_tax_lines"
+                                :key="line.vat_rate"
+                                class="border-t border-outline-glass"
+                            >
+                                <td class="py-2">{{ line.vat_rate }} %</td>
+                                <td class="py-2 text-right">
+                                    {{ money(line.base_amount) }}
+                                </td>
+                                <td class="py-2 text-right">
+                                    {{ money(line.vat_amount) }}
+                                </td>
+                                <td class="py-2 text-right font-semibold">
+                                    {{ money(line.gross_amount) }}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </Card>
+
+            <Card v-if="invoice.vat_settlement_lines?.length">
+                <h2 class="font-heading text-lg font-bold">
+                    {{ t('advance_tax.final_vat_settlement') }}
+                </h2>
+                <div class="mt-4 overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead
+                            class="text-left text-xs text-on-surface-variant"
+                        >
+                            <tr>
+                                <th class="pb-2">{{ t('fields.vat') }}</th>
+                                <th class="pb-2 text-right">
+                                    {{ t('advance_tax.supply') }}
+                                </th>
+                                <th class="pb-2 text-right">
+                                    {{ t('advance_tax.documented_advances') }}
+                                </th>
+                                <th class="pb-2 text-right">
+                                    {{ t('advance_tax.tax_difference') }}
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr
+                                v-for="line in invoice.vat_settlement_lines"
+                                :key="line.vat_rate"
+                                class="border-t border-outline-glass"
+                            >
+                                <td class="py-2">{{ line.vat_rate }} %</td>
+                                <td class="py-2 text-right">
+                                    {{ money(line.supply_gross_amount) }}
+                                </td>
+                                <td class="py-2 text-right">
+                                    {{ money(line.advance_gross_amount) }}
+                                </td>
+                                <td class="py-2 text-right font-semibold">
+                                    {{ money(line.difference_gross_amount) }}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </Card>
 
             <Card v-if="invoice.document_type === 'credit_note'">
@@ -481,7 +655,7 @@ const cancelInvoice = () => {
                 </p>
             </Card>
 
-            <Card>
+            <Card v-if="!isAdvanceTaxDocument">
                 <div
                     v-for="item in invoice.items"
                     :key="item.id"

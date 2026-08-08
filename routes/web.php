@@ -15,6 +15,7 @@ use App\Http\Controllers\Web\Auth\ResetPasswordController;
 use App\Http\Controllers\Web\Auth\VerifyEmailController;
 use App\Http\Controllers\Web\ConversationController;
 use App\Http\Controllers\Web\DashboardController;
+use App\Http\Controllers\Web\Invoicing\AdvanceTaxDocumentController;
 use App\Http\Controllers\Web\Invoicing\ClientController;
 use App\Http\Controllers\Web\Invoicing\CompanyController;
 use App\Http\Controllers\Web\Invoicing\InvoiceCancellationController;
@@ -107,6 +108,8 @@ Resolver::resolveRouteRegistrar()
         $router->post('proformas/{proforma}/issue', [InvoiceProformaController::class, 'issue']);
         $router->get('proformas/{proforma}/convert', [InvoiceProformaController::class, 'convert']);
         $router->post('proformas/{proforma}/convert', [InvoiceProformaController::class, 'storeConversion']);
+        $router->get('advance-tax-documents', [AdvanceTaxDocumentController::class, 'index']);
+        $router->post('proformas/{proforma}/payments/{payment}/advance-tax-document', [AdvanceTaxDocumentController::class, 'store']);
         $router->get('invoices/{invoice}/credit-notes/create', [InvoiceCreditNoteController::class, 'create']);
         $router->post('invoices/{invoice}/credit-notes', [InvoiceCreditNoteController::class, 'store']);
         $router->get('credit-notes/{creditNote}/edit', [InvoiceCreditNoteController::class, 'edit']);

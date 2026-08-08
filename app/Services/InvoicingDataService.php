@@ -10,8 +10,12 @@ use App\Models\Client;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\InvoiceAdvanceAllocation;
+use App\Models\InvoiceAdvanceTaxDocument;
+use App\Models\InvoiceAdvanceTaxLine;
 use App\Models\InvoiceItem;
+use App\Models\InvoiceVatSettlementLine;
 use App\Models\Project;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Thinkycz\LaravelCore\Support\Resolver;
 use Thinkycz\LaravelCore\Support\Typer;
@@ -78,6 +82,25 @@ class InvoicingDataService
         $finalInvoice = $invoice->getDocumentType() === InvoiceDocumentTypeEnum::PROFORMA
             ? $invoice->finalInvoices()->first()
             : null;
+        $advanceTaxLink = InvoiceAdvanceTaxDocument::query()->where('company_id', $invoice->getCompanyId())
+            ->where(static function (Builder $query) use ($invoice): void {
+                $query->where('tax_document_id', $invoice->getKey())->orWhere('correction_document_id', $invoice->getKey());
+            })->first();
+        $advanceTaxSource = null;
+        if ($advanceTaxLink !== null) {
+            $proforma = Typer::assertInstance($advanceTaxLink->proforma()->firstOrFail(), Invoice::class);
+            $payment = $advanceTaxLink->invoicePayment()->firstOrFail();
+            $originalDocument = Typer::assertInstance($advanceTaxLink->taxDocument()->firstOrFail(), Invoice::class);
+            $correctionDocument = $advanceTaxLink->getCorrectionDocumentId() === null
+                ? null
+                : Typer::assertInstance($advanceTaxLink->correctionDocument()->firstOrFail(), Invoice::class);
+            $advanceTaxSource = [
+                'proforma_id' => $proforma->getKey(), 'proforma_number' => $proforma->getNumber(),
+                'payment_id' => $payment->getKey(), 'paid_on' => $payment->getPaidOn()->toDateString(),
+                'original_document_id' => $originalDocument->getKey(), 'original_document_number' => $originalDocument->getNumber(),
+                'correction_document_id' => $correctionDocument?->getKey(), 'correction_document_number' => $correctionDocument?->getNumber(),
+            ];
+        }
         $dueDate = $invoice->getDueDate();
         $data = [
             'id' => $invoice->getKey(), 'client_id' => $invoice->getClientId(), 'client_name' => $client->getName(),
@@ -100,6 +123,7 @@ class InvoicingDataService
             'overdue' => $invoice->getStatus() === InvoiceStatusEnum::ISSUED && $dueDate?->lt(Carbon::today()) === true &&
                 $paymentSummary !== null && $paymentSummary['amount_due'] !== '0.00',
             'payment_summary' => $paymentSummary,
+            'advance_tax_source' => $advanceTaxSource,
         ];
 
         if ($withItems) {
@@ -129,6 +153,34 @@ class InvoicingDataService
                     'id' => $credit->getKey(), 'number' => $credit->getNumber(), 'status' => $credit->getStatus()->value,
                     'issue_date' => $credit->getIssueDate()->toDateString(), 'total_with_vat' => $credit->getTotalWithVat(),
                 ])->all()
+                : [];
+            $data['advance_tax_lines'] = $invoice->advanceTaxLines()->get()->map(static fn(InvoiceAdvanceTaxLine $line): array => [
+                'vat_rate' => $line->getVatRate(), 'base_amount' => $line->getBaseAmount(),
+                'vat_amount' => $line->getVatAmount(), 'gross_amount' => $line->getGrossAmount(),
+            ])->all();
+            $data['vat_settlement_lines'] = $invoice->vatSettlementLines()->get()->map(static fn(InvoiceVatSettlementLine $line): array => [
+                'vat_rate' => $line->getVatRate(), 'supply_base_amount' => $line->getSupplyBaseAmount(),
+                'supply_vat_amount' => $line->getSupplyVatAmount(), 'supply_gross_amount' => $line->getSupplyGrossAmount(),
+                'advance_base_amount' => $line->getAdvanceBaseAmount(), 'advance_vat_amount' => $line->getAdvanceVatAmount(),
+                'advance_gross_amount' => $line->getAdvanceGrossAmount(), 'difference_base_amount' => $line->getDifferenceBaseAmount(),
+                'difference_vat_amount' => $line->getDifferenceVatAmount(), 'difference_gross_amount' => $line->getDifferenceGrossAmount(),
+            ])->all();
+            $data['advance_tax_documents'] = $invoice->getDocumentType() === InvoiceDocumentTypeEnum::PROFORMA
+                ? InvoiceAdvanceTaxDocument::query()->where('company_id', $invoice->getCompanyId())->where('proforma_id', $invoice->getKey())
+                    ->latest('created_at')->get()->map(static function (InvoiceAdvanceTaxDocument $link): array {
+                        $payment = $link->invoicePayment()->firstOrFail();
+                        $original = Typer::assertInstance($link->taxDocument()->firstOrFail(), Invoice::class);
+                        $correction = $link->getCorrectionDocumentId() === null
+                            ? null
+                            : Typer::assertInstance($link->correctionDocument()->firstOrFail(), Invoice::class);
+
+                        return [
+                            'proforma_id' => $link->getProformaId(), 'proforma_number' => null,
+                            'payment_id' => $link->getInvoicePaymentId(), 'paid_on' => $payment->getPaidOn()->toDateString(),
+                            'original_document_id' => $original->getKey(), 'original_document_number' => $original->getNumber(),
+                            'correction_document_id' => $correction?->getKey(), 'correction_document_number' => $correction?->getNumber(),
+                        ];
+                    })->all()
                 : [];
         }
 

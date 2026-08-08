@@ -23,7 +23,8 @@
         "none": "None",
         "all_clients": "All clients",
         "previous": "Previous",
-        "next": "Next"
+        "next": "Next",
+        "view": "View"
     },
     "nav": {
         "skip_to_main": "Skip to main content",
@@ -38,7 +39,8 @@
         "invoices": "Invoices",
         "clients": "Clients",
         "projects": "Projects",
-        "company": "Company"
+        "company": "Company",
+        "advance_tax": "Advance VAT documents"
     },
     "brand": {
         "subtitle": "Invoicing"
@@ -201,7 +203,7 @@
         "create_final": "Create final draft",
         "not_tax_document": "This proforma is not a tax document.",
         "informational_vat": "VAT values are informational until a final tax document exists.",
-        "vat_compliance_warning": "For VAT payers, receiving an advance may require a separate tax document. This version does not generate it.",
+        "vat_compliance_warning": "For VAT payers, a tax document is generated automatically for each qualifying received payment. Exceptional cases remain in the compliance queue for review.",
         "document_relationship": "Advance settlement",
         "source": "Source proforma",
         "final": "Final invoice",
@@ -209,6 +211,34 @@
         "payment_allocated": "Allocated to the final invoice",
         "cancel_description": "A proforma can be cancelled after delivery only while it has no active payment or linked final invoice. Its number, PDF, and history remain preserved.",
         "cancelled": "Cancelled proforma"
+    },
+    "advance_tax": {
+        "title": "Advance VAT documents",
+        "subtitle": "Issued tax documents, delivery problems, and advance payments requiring review.",
+        "compliance_queue": "VAT compliance queue",
+        "generate": "Generate tax document",
+        "manual_review": "Manual review",
+        "missing_recipient": "Missing recipient",
+        "delivery_failed": "Delivery failed",
+        "compliant": "No compliance issues",
+        "compliant_description": "Every qualifying advance payment has its tax document and no delivery issue is waiting.",
+        "documents": "Issued advance tax documents",
+        "no_documents": "No advance tax documents have been issued yet.",
+        "source_relationship": "Source payment and document links",
+        "source_proforma": "Source proforma",
+        "corrected_document": "Corrected tax document",
+        "correction_document": "Correction document",
+        "vat_breakdown": "VAT breakdown of received payment",
+        "final_vat_settlement": "Final VAT settlement",
+        "supply": "Full supply",
+        "documented_advances": "Documented advances",
+        "tax_difference": "Difference",
+        "payment_date": "Payment date",
+        "review_reason": {
+            "issued_final": "The linked final invoice is already issued and must remain immutable.",
+            "missing_vat_snapshot": "The proforma does not contain the VAT snapshot required for automatic processing.",
+            "vat_status_mismatch": "The company VAT status differs from the proforma snapshot."
+        }
     },
     "payments": {
         "summary": "Payment summary",
@@ -279,7 +309,9 @@
         "document_type": {
             "invoice": "Invoice",
             "credit_note": "Credit note",
-            "proforma": "Proforma"
+            "proforma": "Proforma",
+            "advance_tax_document": "Advance tax document",
+            "advance_tax_correction": "Advance tax correction"
         }
     },
     "status": {

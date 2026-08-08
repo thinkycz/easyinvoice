@@ -23,7 +23,8 @@
         "none": "Žádný",
         "all_clients": "Všichni klienti",
         "previous": "Předchozí",
-        "next": "Další"
+        "next": "Další",
+        "view": "Zobrazit"
     },
     "nav": {
         "skip_to_main": "Přeskočit na hlavní obsah",
@@ -38,7 +39,8 @@
         "invoices": "Faktury",
         "clients": "Klienti",
         "projects": "Projekty",
-        "company": "Firma"
+        "company": "Firma",
+        "advance_tax": "Daňové doklady k zálohám"
     },
     "brand": {
         "subtitle": "Fakturace"
@@ -201,7 +203,7 @@
         "create_final": "Vytvořit konečný koncept",
         "not_tax_document": "Tato zálohová faktura není daňový doklad.",
         "informational_vat": "Údaje o DPH jsou informativní, dokud nevznikne konečný daňový doklad.",
-        "vat_compliance_warning": "U plátce DPH může přijetí zálohy vyžadovat samostatný daňový doklad. Tato verze jej nevytváří.",
+        "vat_compliance_warning": "U plátce DPH se ke každé způsobilé přijaté platbě automaticky vytvoří daňový doklad. Výjimečné případy zůstávají ve frontě ke kontrole.",
         "document_relationship": "Vyúčtování zálohy",
         "source": "Zdrojová zálohová faktura",
         "final": "Konečná faktura",
@@ -209,6 +211,34 @@
         "payment_allocated": "Započteno do konečné faktury",
         "cancel_description": "Zálohovou fakturu lze stornovat i po odeslání, jen pokud nemá aktivní platbu ani navázanou konečnou fakturu. Číslo, PDF a historie zůstanou zachované.",
         "cancelled": "Stornovaná zálohová faktura"
+    },
+    "advance_tax": {
+        "title": "Daňové doklady k přijatým zálohám",
+        "subtitle": "Vystavené daňové doklady, problémy s doručením a zálohové platby vyžadující kontrolu.",
+        "compliance_queue": "Fronta kontroly DPH",
+        "generate": "Vystavit daňový doklad",
+        "manual_review": "Ruční kontrola",
+        "missing_recipient": "Chybí příjemce",
+        "delivery_failed": "Doručení selhalo",
+        "compliant": "Bez problémů ke kontrole",
+        "compliant_description": "Každá způsobilá zálohová platba má daňový doklad a žádný problém s doručením nečeká.",
+        "documents": "Vystavené daňové doklady k zálohám",
+        "no_documents": "Zatím nebyl vystaven žádný daňový doklad k záloze.",
+        "source_relationship": "Zdrojová platba a vazby dokladu",
+        "source_proforma": "Zdrojová zálohová faktura",
+        "corrected_document": "Opravovaný daňový doklad",
+        "correction_document": "Opravný daňový doklad",
+        "vat_breakdown": "Rozpis DPH přijaté platby",
+        "final_vat_settlement": "Konečné vyúčtování DPH",
+        "supply": "Celé plnění",
+        "documented_advances": "Zdokumentované zálohy",
+        "tax_difference": "Rozdíl",
+        "payment_date": "Datum přijetí platby",
+        "review_reason": {
+            "issued_final": "Navázaná konečná faktura je již vystavena a musí zůstat neměnná.",
+            "missing_vat_snapshot": "Zálohová faktura neobsahuje snímek DPH potřebný pro automatické zpracování.",
+            "vat_status_mismatch": "Aktuální stav plátcovství DPH se liší od snímku zálohové faktury."
+        }
     },
     "payments": {
         "summary": "Přehled plateb",
@@ -279,7 +309,9 @@
         "document_type": {
             "invoice": "Faktura",
             "credit_note": "Opravný doklad",
-            "proforma": "Zálohová faktura"
+            "proforma": "Zálohová faktura",
+            "advance_tax_document": "Daňový doklad k přijaté platbě",
+            "advance_tax_correction": "Opravný daňový doklad k přijaté platbě"
         }
     },
     "status": {

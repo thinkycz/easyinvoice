@@ -61,5 +61,10 @@
     "Final invoice draft created.": "Koncept konečnej faktúry bol vytvorený.",
     "Zálohová faktura :number – :company": "Zálohová faktura :number – :company",
     "Proforma email default body.": "Dobrý den,\n\nv příloze zasíláme zálohovou fakturu č. :number na částku :total CZK se splatností :due_date. Zálohová faktura není daňový doklad.\n\nS pozdravem\n:company",
-    "Final invoice email default body.": "Dobrý den,\n\nv příloze zasíláme konečnou fakturu č. :number. Byla započtena záloha :advance CZK a zbývá uhradit :remaining CZK se splatností :due_date.\n\nS pozdravem\n:company"
+    "Final invoice email default body.": "Dobrý den,\n\nv příloze zasíláme konečnou fakturu č. :number. Byla započtena záloha :advance CZK a zbývá uhradit :remaining CZK se splatností :due_date.\n\nS pozdravem\n:company",
+    "Daňový doklad k přijaté platbě :number – :company": "Daňový doklad k přijaté platbě :number – :company",
+    "Opravný daňový doklad k přijaté platbě :number – :company": "Opravný daňový doklad k přijaté platbě :number – :company",
+    "Advance tax document email default body.": "Dobrý den,\n\nv příloze zasíláme daňový doklad k přijaté platbě č. :number na částku :total CZK přijatou dne :tax_date.\n\nS pozdravem\n:company",
+    "Advance tax correction email default body.": "Dobrý den,\n\nv příloze zasíláme opravný daňový doklad k přijaté platbě č. :number na částku :total CZK s datem opravy :tax_date.\n\nS pozdravem\n:company",
+    "Advance tax document generated.": "Daňový doklad k prijatej platbe bol vystavený."
 }

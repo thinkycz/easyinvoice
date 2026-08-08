@@ -11,6 +11,7 @@ import {
     Users,
     FolderKanban,
     Building2,
+    ReceiptText,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -50,6 +51,8 @@ const currentTab = computed(() => {
         activeUrl.value.startsWith('/conversations')
     )
         return 'assistant';
+    if (activeUrl.value.startsWith('/advance-tax-documents'))
+        return 'advance-tax';
     if (activeUrl.value.startsWith('/invoices')) return 'invoices';
     if (activeUrl.value.startsWith('/clients')) return 'clients';
     if (activeUrl.value.startsWith('/projects')) return 'projects';
@@ -144,6 +147,16 @@ function closeMobileHistory(): void {
                             : 'text-on-surface-variant hover:bg-surface-container-low',
                     ]"
                     ><Users :size="16" />{{ t('nav.clients') }}</Link
+                >
+                <Link
+                    href="/advance-tax-documents"
+                    :class="[
+                        'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all',
+                        currentTab === 'advance-tax'
+                            ? 'bg-surface-container-low font-bold text-primary'
+                            : 'text-on-surface-variant hover:bg-surface-container-low',
+                    ]"
+                    ><ReceiptText :size="16" />{{ t('nav.advance_tax') }}</Link
                 >
                 <Link
                     href="/projects"

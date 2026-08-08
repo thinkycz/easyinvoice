@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Web\Invoicing;
+
+use App\Enums\InvoiceDocumentTypeEnum;
+use App\Http\Controllers\Web\Concerns\ResolvesInvoicingScopeTrait;
+use App\Models\Invoice;
+use App\Models\InvoicePayment;
+use App\Models\User;
+use App\Services\AdvanceTaxComplianceService;
+use App\Services\AdvanceTaxDocumentService;
+use App\Services\InvoicingDataService;
+use Illuminate\Http\RedirectResponse;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Thinkycz\LaravelCore\Support\Parser;
+use Thinkycz\LaravelCore\Support\Resolver;
+
+class AdvanceTaxDocumentController
+{
+    use ResolvesInvoicingScopeTrait;
+
+    /**
+     * Show issued documents and actionable compliance cases.
+     */
+    public function index(): Response
+    {
+        $company = $this->activeCompany();
+        $documents = Invoice::query()->where('company_id', $company->getKey())
+            ->whereIn('document_type', [
+                InvoiceDocumentTypeEnum::ADVANCE_TAX_DOCUMENT->value,
+                InvoiceDocumentTypeEnum::ADVANCE_TAX_CORRECTION->value,
+            ])->latest('issue_date')->latest('id')->paginate(20);
+        $documents->through(static fn(Invoice $invoice): array => Resolver::resolve(InvoicingDataService::class)->invoice($invoice));
+        $compliance = Resolver::resolve(AdvanceTaxComplianceService::class);
+        $items = $compliance->uncovered($company);
+        $deliveryIssues = $compliance->deliveryIssues($company);
+
+        return Inertia::render('advance-tax-documents/Index', [
+            'documents' => $documents, 'compliance_items' => $items, 'delivery_issues' => $deliveryIssues,
+            'compliance_count' => \count($items) + \count($deliveryIssues),
+        ]);
+    }
+
+    /**
+     * Explicitly process one eligible historical payment.
+     */
+    public function store(): RedirectResponse
+    {
+        $company = $this->activeCompany();
+        $proforma = Invoice::query()->where('company_id', $company->getKey())
+            ->where('document_type', InvoiceDocumentTypeEnum::PROFORMA->value)
+            ->whereKey(Parser::fromRoute()->mustParseInt('proforma'))->firstOrFail();
+        $payment = InvoicePayment::query()->where('company_id', $company->getKey())->where('invoice_id', $proforma->getKey())
+            ->whereKey(Parser::fromRoute()->mustParseInt('payment'))->firstOrFail();
+        [$state] = Resolver::resolve(AdvanceTaxComplianceService::class)->eligibility($proforma, $company);
+        if ($state !== 'eligible') {
+            throw new ConflictHttpException('Historical advance requires manual accounting review.');
+        }
+        $service = Resolver::resolve(AdvanceTaxDocumentService::class);
+        $service->issueForPayment($proforma, $payment, $company, User::mustAuth(), true);
+        if ($payment->getReversedAt() !== null) {
+            $service->correctForReversal($proforma, $payment, $company, User::mustAuth());
+        }
+        Inertia::flash('success', \__('Advance tax document generated.'));
+
+        return Resolver::resolveRedirector()->to('/advance-tax-documents');
+    }
+}

@@ -8,7 +8,11 @@ use App\Enums\FilesystemDiskEnum;
 use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Invoice;
+use App\Models\InvoiceAdvanceTaxDocument;
+use App\Models\InvoiceAdvanceTaxLine;
 use App\Models\InvoiceItem;
+use App\Models\InvoiceVatSettlementLine;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Carbon;
 use Mpdf\Mpdf;
@@ -45,6 +49,12 @@ class InvoicePdfService
             'unit_price' => $item->getUnitPriceWithoutVat(), 'vat_rate' => $item->getVatRateSnapshot(),
             'net' => $item->getTotalWithoutVat(), 'vat' => $item->getTotalVat(), 'gross' => $item->getTotalWithVat(),
         ])->all();
+        $advanceTaxLink = InvoiceAdvanceTaxDocument::query()->where('company_id', $invoice->getCompanyId())
+            ->where(static function (Builder $query) use ($invoice): void {
+                $query->where('tax_document_id', $invoice->getKey())->orWhere('correction_document_id', $invoice->getKey());
+            })->first();
+        $advanceTaxProforma = $advanceTaxLink === null ? null : $advanceTaxLink->proforma()->firstOrFail();
+        $advanceTaxOriginal = $advanceTaxLink === null ? null : $advanceTaxLink->taxDocument()->firstOrFail();
         $html = Resolver::resolveViewFactory()->make('pdf.invoice', [
             'invoice' => $invoice,
             'items' => $items,
@@ -53,15 +63,29 @@ class InvoicePdfService
             'bank' => $invoice->getBankSnapshot(),
             'original' => $invoice->getCorrectedInvoiceId() === null ? null : $invoice->correctedInvoice()->firstOrFail(),
             'sourceProforma' => $invoice->getSourceProformaId() === null ? null : $invoice->sourceProforma()->firstOrFail(),
-            'settlement' => $invoice->getDocumentType() === InvoiceDocumentTypeEnum::CREDIT_NOTE
-                ? null
-                : Resolver::resolve(InvoicePaymentService::class)->summary($invoice),
+            'advanceTaxProforma' => $advanceTaxProforma,
+            'advanceTaxOriginal' => $advanceTaxOriginal,
+            'advanceTaxLines' => $invoice->advanceTaxLines()->get()->map(static fn(InvoiceAdvanceTaxLine $line): array => [
+                'vat_rate' => $line->getVatRate(), 'base' => $line->getBaseAmount(),
+                'vat' => $line->getVatAmount(), 'gross' => $line->getGrossAmount(),
+            ])->all(),
+            'vatSettlementLines' => $invoice->vatSettlementLines()->get()->map(static fn(InvoiceVatSettlementLine $line): array => [
+                'vat_rate' => $line->getVatRate(), 'supply_base' => $line->getSupplyBaseAmount(),
+                'supply_vat' => $line->getSupplyVatAmount(), 'advance_base' => $line->getAdvanceBaseAmount(),
+                'advance_vat' => $line->getAdvanceVatAmount(), 'difference_base' => $line->getDifferenceBaseAmount(),
+                'difference_vat' => $line->getDifferenceVatAmount(), 'difference_gross' => $line->getDifferenceGrossAmount(),
+            ])->all(),
+            'settlement' => \in_array($invoice->getDocumentType(), [InvoiceDocumentTypeEnum::INVOICE, InvoiceDocumentTypeEnum::PROFORMA], true)
+                ? Resolver::resolve(InvoicePaymentService::class)->summary($invoice)
+                : null,
         ])->render();
         $mpdf = new Mpdf(['tempDir' => $tempDir, 'format' => 'A4', 'margin_left' => 14, 'margin_right' => 14, 'margin_top' => 14, 'margin_bottom' => 14]);
         $mpdf->WriteHTML($html);
         $prefix = match ($invoice->getDocumentType()) {
             InvoiceDocumentTypeEnum::CREDIT_NOTE => 'credit-note-',
             InvoiceDocumentTypeEnum::PROFORMA => 'proforma-',
+            InvoiceDocumentTypeEnum::ADVANCE_TAX_DOCUMENT => 'advance-tax-document-',
+            InvoiceDocumentTypeEnum::ADVANCE_TAX_CORRECTION => 'advance-tax-correction-',
             InvoiceDocumentTypeEnum::INVOICE => 'invoice-',
         };
         $path = 'invoices/' . $invoice->getCompanyId() . '/' . $invoice->getIssueDate()->format('Y/m') . '/' . $prefix . $invoice->getNumber() . '.pdf';

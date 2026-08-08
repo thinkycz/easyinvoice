@@ -2,8 +2,8 @@
 
 ## Status
 
-- Current phase: Phase 11 — proforma foundation and final settlement (complete)
-- Next phase: Phase 12 — Czech tax documents for received advances
+- Current phase: Phase 12 — Czech tax documents for received advances (complete)
+- Next phase: refunds and broader advance-tax corrections
 - Overall status: active
 - Last updated: 2026-08-08
 
@@ -75,6 +75,28 @@
 - [x] PDFs, email history, snapshots, and document relationships remain immutable and company-scoped
 - [x] `make fix`, `make check`, MySQL migration verification, and browser workflow pass
 
+## Phase 12 implementation
+
+- [x] Company-scoped payment/document lineage, immutable advance VAT lines, and final VAT settlement schema
+- [x] Official-sequence advance tax documents and linked automatic reversal corrections
+- [x] Deterministic proportional mixed-rate calculator using integer cents and largest remainders
+- [x] Atomic VAT-payer payment integration, snapshot consistency guard, automatic after-commit email, and non-VAT compatibility
+- [x] Final-issue coverage guard and per-rate supply/advance/difference snapshots
+- [x] Historical-payment compliance queue, explicit generation endpoint, review-only final-invoice cases, and delivery alerts
+- [x] Unified list/detail/dashboard UI, private PDF/email variants, shared TypeScript contracts, and three-locale copy
+- [x] Focused calculator, service, controller, migration, PDF/email, dashboard, architecture, type-check, and PHPStan verification
+- [x] MySQL migrations, rendered original/correction/final PDF inspection, and browser workflow
+- [x] Final `make fix` and `make check`
+
+## Phase 12 exit gate
+
+- [x] Every new qualifying VAT-payer proforma payment atomically creates one officially numbered immutable tax document
+- [x] Reversal creates one exact negative correction while allocated payments remain locked
+- [x] Final issuance is blocked until active qualifying payments are documented and persists signed VAT differences by rate
+- [x] Historical records are never silently backfilled; eligible records are explicit and issued-final cases are review-only
+- [x] Missing recipients and terminal failures remain visible without changing revenue, receivable, overdue, or payment balances
+- [x] Final repository-wide checks complete
+
 ## Verification summary
 
 - PHPStan: clean at repository maximum strictness
@@ -85,6 +107,9 @@
 - Dependency audits: no Composer or npm production vulnerabilities
 - Browser runtime: proforma draft → issue → immutable PDF/email → partial payment → conversion → edited final → automatic advance allocation → direct settlement passed; allocated source payments and post-final source-payment actions were locked, sent email history survived proforma cancellation, dashboard isolation was correct, and Assistant loaded with no console errors
 - PDF: proforma and final A4 output, dedicated filenames, immutable proforma bytes, snapshot content, source lineage, applied advance, and remaining balance were exercised
+- Phase 12 MySQL: four migrations applied, including a runtime-discovered widening of `invoices.document_type` from 20 to 32 characters for `advance_tax_correction`.
+- Phase 12 browser/PDF: mixed 21%/12% payment generated and emailed `2608002`; reversal generated exact negative correction `2608003`; a 2,000 CZK overpayment generated `2608004`; edited final invoice `2608005` showed 1,770 CZK commercial coverage, 45 CZK remaining, and signed 21%/12% VAT settlement against the full 2,000 CZK documented advance. All three rendered A4 documents were visually clean and browser diagnostics were empty.
+- Final phase 12 `make fix` and `make check`: passed; maximum-level PHPStan, formatting, dependency audits, type-check, production build, 27 Vitest tests, and 261 Pest tests with 7,071 assertions completed successfully. The only warning is the pre-existing risky no-op index-controller architecture case.
 
 ## Environment note
 
@@ -97,4 +122,4 @@ The default PHPStan worker requires a local TCP socket. Both the baseline and fi
 - No legacy-data import is included.
 - MVP invoices are standard Czech CZK invoices only.
 - Deferred modules remain outside this delivery.
-- Credit notes, controlled cancellation, proformas, and final advance allocation are complete; automatic advance-payment tax documents remain deferred to Phase 12.
+- Credit notes, controlled cancellation, proformas, final advance allocation, and automatic advance-payment tax documents are implemented. Refunds and manual advance-tax corrections beyond full payment reversal remain deferred.

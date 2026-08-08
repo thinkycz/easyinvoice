@@ -55,7 +55,16 @@
 - Convert a paid or partially paid proforma into one editable standard-invoice draft while retaining company, client, currency, and source-document lineage.
 - Allocate active proforma payments oldest-first when the final invoice issues, without copying payment rows or weakening issued-document immutability.
 - Extend settlement, dashboard, PDF, email, list/detail UI, and three-locale contracts with applied-advance and open-proforma behavior.
-- Warn VAT-paying companies that automatic tax documents for received advances remain deferred.
+- Warn VAT-paying companies that received advances require tax-document processing.
+
+## Phase 12: Czech tax documents for received advances
+
+- Status: implemented and verified on 2026-08-08.
+- Automatically issue an immutable, officially numbered Czech VAT document for each qualifying VAT-payer proforma payment, including proportional mixed-rate allocation and full overpayment documentation.
+- Issue an exact linked negative correction when an unallocated documented payment is reversed.
+- Persist payment/document lineage, immutable VAT lines, and final-invoice VAT settlement by rate without copying or mutating payment records.
+- Queue snapshot-based Czech PDF delivery after commit and surface missing recipients, terminal failures, uncovered historical payments, and VAT-status mismatches in a company-scoped compliance queue.
+- Keep historical generation explicit, block already-issued final invoices for manual review, and leave non-VAT proforma payments outside the compliance queue.
 
 ## Implementation Constraints
 

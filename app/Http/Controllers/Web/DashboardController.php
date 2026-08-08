@@ -8,6 +8,7 @@ use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Invoice;
 use App\Models\User;
+use App\Services\AdvanceTaxComplianceService;
 use App\Services\CompanyAccessService;
 use App\Services\InvoicePaymentService;
 use App\Services\InvoicingDataService;
@@ -58,6 +59,7 @@ class DashboardController
                 'open_proformas_count' => $openProformas->get()
                     ->filter(static fn(Invoice $invoice): bool => Resolver::resolve(InvoicePaymentService::class)->summary($invoice)['amount_due'] !== '0.00')
                     ->count(),
+                'advance_tax_compliance_count' => Resolver::resolve(AdvanceTaxComplianceService::class)->issueCount($company),
             ],
             'recent_invoices' => $recent,
         ]);

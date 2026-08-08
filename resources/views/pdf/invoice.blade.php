@@ -21,8 +21,15 @@
 <body>
 @php($isCreditNote = $invoice->getDocumentType()->value === 'credit_note')
 @php($isProforma = $invoice->getDocumentType()->value === 'proforma')
+@php($isAdvanceTaxDocument = $invoice->getDocumentType()->value === 'advance_tax_document')
+@php($isAdvanceTaxCorrection = $invoice->getDocumentType()->value === 'advance_tax_correction')
+@php($isAdvanceTax = $isAdvanceTaxDocument || $isAdvanceTaxCorrection)
 <h1>
-    @if($isCreditNote)
+    @if($isAdvanceTaxCorrection)
+        OPRAVNÝ DAŇOVÝ DOKLAD K PŘIJATÉ PLATBĚ {{ $invoice->getNumber() }}
+    @elseif($isAdvanceTaxDocument)
+        DAŇOVÝ DOKLAD K PŘIJATÉ PLATBĚ {{ $invoice->getNumber() }}
+    @elseif($isCreditNote)
         {{ ($company['is_vat_payer'] ?? false) ? 'OPRAVNÝ DAŇOVÝ DOKLAD' : 'OPRAVNÝ DOKLAD' }} {{ $invoice->getNumber() }}
     @elseif($isProforma)
         Zálohová faktura / Proforma {{ $invoice->getNumber() }}
@@ -30,7 +37,10 @@
         Faktura {{ $invoice->getNumber() }}
     @endif
 </h1>
-@if($isProforma)
+@if($isAdvanceTax)
+    <div class="muted">Zálohová faktura: {{ $advanceTaxProforma?->getNumber() }}</div>
+    @if($isAdvanceTaxCorrection)<div class="muted">Opravuje daňový doklad: {{ $advanceTaxOriginal?->getNumber() }}</div>@endif
+@elseif($isProforma)
     <div class="notice"><strong>Není daňový doklad.</strong> Údaje o DPH jsou pouze informativní.</div>
 @elseif($isCreditNote)
     <div class="muted">Opravuje doklad: {{ $original?->getNumber() }}</div>
@@ -64,15 +74,26 @@
     <tr>
         <td>
             Datum vystavení: <strong>{{ $invoice->getIssueDate()->format('d. m. Y') }}</strong>
-            @if(!$isProforma)<br>{{ $isCreditNote ? 'Datum opravy' : 'DUZP' }}: <strong>{{ ($invoice->getCorrectionDate() ?? $invoice->getTaxDate())?->format('d. m. Y') }}</strong>@endif
+            @if($isAdvanceTax)<br>Datum přijetí úplaty: <strong>{{ $invoice->getTaxDate()?->format('d. m. Y') }}</strong>
+            @elseif(!$isProforma)<br>{{ $isCreditNote ? 'Datum opravy' : 'DUZP' }}: <strong>{{ ($invoice->getCorrectionDate() ?? $invoice->getTaxDate())?->format('d. m. Y') }}</strong>@endif
         </td>
         <td>
-            @if(!$isCreditNote)
+            @if(!$isCreditNote && !$isAdvanceTax)
                 Datum splatnosti: <strong>{{ $invoice->getDueDate()?->format('d. m. Y') }}</strong><br>Účet: <strong>{{ $bank['account'] ?? '' }}/{{ $bank['bank_code'] ?? '' }}</strong>
             @endif
         </td>
     </tr>
 </table>
+@if($isAdvanceTax)
+<table class="items">
+    <thead><tr><th>Sazba DPH</th><th class="number">Základ daně</th><th class="number">DPH</th><th class="number">Přijatá úplata</th></tr></thead>
+    <tbody>
+    @foreach($advanceTaxLines as $line)
+        <tr><td>{{ $line['vat_rate'] }} %</td><td class="number">{{ $line['base'] }} Kč</td><td class="number">{{ $line['vat'] }} Kč</td><td class="number">{{ $line['gross'] }} Kč</td></tr>
+    @endforeach
+    </tbody>
+</table>
+@else
 <table class="items">
     <thead><tr><th>Popis</th><th class="number">Množství</th><th class="number">Cena/MJ</th><th class="number">DPH</th><th class="number">Celkem</th></tr></thead>
     <tbody>
@@ -81,6 +102,7 @@
     @endforeach
     </tbody>
 </table>
+@endif
 <table class="summary">
     <tr><td>Základ</td><td class="number">{{ $invoice->getTotalWithoutVat() }} Kč</td></tr>
     <tr><td>DPH</td><td class="number">{{ $invoice->getTotalVat() }} Kč</td></tr>
@@ -91,6 +113,17 @@
         <tr class="total"><td>Zbývá uhradit</td><td class="number">{{ $settlement['amount_due'] }} Kč</td></tr>
     @endif
 </table>
+@if(!$isAdvanceTax && count($vatSettlementLines))
+<div class="notice"><strong>Vyúčtování DPH po přijatých zálohách</strong></div>
+<table class="items">
+    <thead><tr><th>Sazba</th><th class="number">Plnění – základ</th><th class="number">Zálohy – základ</th><th class="number">Rozdíl – základ</th><th class="number">Rozdíl DPH</th></tr></thead>
+    <tbody>
+    @foreach($vatSettlementLines as $line)
+        <tr><td>{{ $line['vat_rate'] }} %</td><td class="number">{{ $line['supply_base'] }} Kč</td><td class="number">{{ $line['advance_base'] }} Kč</td><td class="number">{{ $line['difference_base'] }} Kč</td><td class="number">{{ $line['difference_vat'] }} Kč</td></tr>
+    @endforeach
+    </tbody>
+</table>
+@endif
 @if(!($company['is_vat_payer'] ?? false))<div class="notice">Dodavatel není plátcem DPH.</div>@endif
 @if($invoice->getNotes())<div class="notice">{{ $invoice->getNotes() }}</div>@endif
 </body>

@@ -12,6 +12,8 @@ Phase 10 adds credit notes with original-document and original-line lineage, cap
 
 Phase 11 adds independently numbered payable proformas, immutable proforma PDF/email delivery, audited cancellation, one-to-one conversion to editable final drafts, and oldest-first allocation of existing advance payments when the final invoice issues. The implementation is ready for review.
 
+Phase 12 adds officially numbered Czech tax documents for qualifying VAT-payer proforma payments, exact reversal corrections, immutable VAT lines, final per-rate VAT settlement, automatic snapshot email delivery, and a historical/delivery compliance queue. The implementation is ready for Czech VAT professional review.
+
 ## Fresh evidence
 
 - `vendor/bin/phpstan analyse --memory-limit=1G --debug`: passed with no errors.
@@ -42,6 +44,12 @@ Phase 11 adds independently numbered payable proformas, immutable proforma PDF/e
 - Browser guard verification: the allocated proforma payment could not be reversed, source payment actions disappeared after final issue, the advance-covered final could not be cancelled, and an emailed unpaid proforma could be cancelled while retaining its sent email history and PDF. Dashboard revenue/receivables excluded proformas while the open-proforma card showed the 810 CZK source remainder.
 - Browser regressions: the Assistant loaded and browser diagnostics contained no console errors.
 - Final phase 11 `make fix` and `make check`: passed; PHPStan, formatting, dependency audits, type-check, production build, 27 Vitest tests, and 244 Pest tests with 6,439 assertions completed successfully. The only warning is the pre-existing risky no-op index-controller architecture case.
+- Phase 12 focused verification: 70 invoice/service/migration tests with 430 assertions passed; 62 architecture/parity tests with 6,254 assertions passed with the same pre-existing risky no-op case; TypeScript and maximum-level PHPStan passed.
+- Advance VAT fixtures cover mixed 21%/12%, one-cent distribution, 0%, overpayment, automatic original/correction issuance, rollback, VAT-status mismatch, non-VAT exclusion, historical processing, issued-final review, snapshot email/PDF naming, and immutable PDF bytes.
+- Local MySQL migrations: the three lineage/VAT tables and the compatibility widening of `invoices.document_type` to 32 characters applied successfully. Live reversal first exposed the previous 20-character limit; the failed transaction rolled back cleanly, and the widened schema then issued the correction successfully.
+- Phase 12 browser workflow: issued mixed-rate proforma `92608003`; a 600 CZK payment automatically issued and sent `2608002`; reversal issued exact negative correction `2608003`; a 2,000 CZK overpayment issued `2608004`; conversion and an edited VAT mix produced final invoice `2608005` with 1,770 CZK commercial advance coverage, 45 CZK remaining, and signed final VAT differences against the full 2,000 CZK documented advance.
+- Phase 12 visual verification: original advance tax document, negative correction, and final VAT-settlement PDF each rendered as a clean one-page A4 document with legible Czech glyphs, aligned VAT tables, legal party identifiers, source links, dates, and totals. Browser detail VAT columns, compliance queue, Assistant, and Settings rendered with no console warnings or errors.
+- Final phase 12 `make fix` and `make check`: passed; maximum-level PHPStan, formatting, Composer/npm audits, type-check, production build, 27 Vitest tests, and 261 Pest tests with 7,071 assertions completed successfully. The only warning is the pre-existing risky no-op index-controller architecture case.
 
 ## Covered invariants
 
@@ -71,14 +79,20 @@ Phase 11 adds independently numbered payable proformas, immutable proforma PDF/e
 - Internal cancellation is limited to eligible standard invoices with no active payment, issued correction, or accepted/queued email; it preserves numbering and artifacts while recording actor, time, and reason.
 - Cancelled invoices are excluded from revenue, unpaid, and overdue metrics and cannot be paid, emailed, corrected, or regenerated if no PDF artifact exists.
 - Proformas use an independent monthly 9YYMMNNN sequence and never consume official invoice or credit-note numbers.
-- Proformas have no tax date and clearly identify VAT values as informational; VAT-payer screens warn that this phase does not generate a tax document for received payment.
+- Proformas have no tax date and identify item VAT as informational; VAT-payer payments generate separate immutable tax documents from the issued proforma snapshot.
 - Conversion requires an active positive proforma payment and enforces one final draft/invoice per proforma; deleting the final draft releases conversion.
 - Final issue allocates active source payments oldest-first without copying payment rows and persists exact allocation lineage.
 - Allocated payments cannot be reversed, covered final invoices cannot be cancelled, and source proformas stop accepting payments after the final invoice issues.
 - Final settlement combines applied advances and direct payments, while amount paid remains the sum of direct final-invoice payments only.
 - Proforma PDFs remain immutable after payment and conversion; final PDFs and email defaults show source lineage, applied advance, and remaining balance.
 - Proformas are excluded from revenue, standard receivables, and overdue metrics and appear only in the dedicated open-proforma metric.
+- Every qualifying active VAT-payer proforma payment has at most one original advance tax document and one reversal correction.
+- Received gross amounts allocate across immutable VAT buckets in integer cents using deterministic largest remainders; VAT is extracted per allocated bucket.
+- Company VAT-status drift blocks payment recording instead of guessing tax treatment, while non-VAT companies retain the existing ledger behavior.
+- Final issue requires every qualifying active advance payment to be documented and freezes signed full-supply, documented-advance, and difference values by VAT rate.
+- Advance tax documents remain permanently issued and cannot enter editing, payment, cancellation, conversion, or credit-note workflows.
+- Missing snapshot recipients, failed delivery, uncovered historical VAT payments, and immutable issued-final conflicts remain visible in the company-scoped compliance queue.
 
 ## Remaining scope
 
-Automatic Czech tax documents for received advances are the next dependency slice. Multiple finals, manual allocation, refunds, receipts, bank matching, QR payments, public links, recurring proformas, and tax/accounting exports remain deferred.
+Refunds and advance-tax-document corrections beyond full payment reversal are the next dependency slice. Multiple finals, manual allocation, receipts, bank matching, QR payments, public links, recurring proformas, and tax/accounting exports remain deferred.

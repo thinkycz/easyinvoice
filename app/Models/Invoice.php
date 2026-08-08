@@ -262,6 +262,16 @@ class Invoice extends BaseModel
     public function proformaAllocations(): HasMany { return $this->hasMany(InvoiceAdvanceAllocation::class, 'proforma_id'); }
 
     /**
+     * @return HasMany<InvoiceAdvanceTaxLine, $this>
+     */
+    public function advanceTaxLines(): HasMany { return $this->hasMany(InvoiceAdvanceTaxLine::class)->orderByDesc('vat_rate'); }
+
+    /**
+     * @return HasMany<InvoiceVatSettlementLine, $this>
+     */
+    public function vatSettlementLines(): HasMany { return $this->hasMany(InvoiceVatSettlementLine::class)->orderByDesc('vat_rate'); }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

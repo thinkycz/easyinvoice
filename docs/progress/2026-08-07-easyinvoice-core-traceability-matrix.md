@@ -40,3 +40,9 @@
 | R36    | Final settlement applies advances without payment copying     |    11 | done   | settlement + concurrency tests      |
 | R37    | Proforma PDF/email/cancellation preserve document history     |    11 | done   | PDF + notification + cancel tests   |
 | R38    | Proforma UI, metrics, warnings, and translations stay aligned |    11 | done   | Inertia + i18n + browser workflow   |
+| R39    | VAT proforma payments issue official immutable tax documents  |    12 | done   | transaction + numbering tests       |
+| R40    | Mixed-rate gross payments allocate deterministically          |    12 | done   | fixed-point calculator fixtures     |
+| R41    | Payment reversals issue exact linked VAT corrections          |    12 | done   | reversal + uniqueness tests         |
+| R42    | Final invoices persist signed per-rate VAT settlement         |    12 | done   | final-issue settlement tests        |
+| R43    | Historical and delivery gaps remain in a compliance queue     |    12 | done   | controller + dashboard tests        |
+| R44    | Advance VAT PDF/email artifacts stay snapshot-based           |    12 | done   | PDF byte + notification tests       |

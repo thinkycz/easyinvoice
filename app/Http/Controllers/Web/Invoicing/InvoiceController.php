@@ -242,6 +242,8 @@ class InvoiceController
             'Content-Disposition' => 'attachment; filename="' . match ($invoice->getDocumentType()) {
                 InvoiceDocumentTypeEnum::CREDIT_NOTE => 'credit-note-',
                 InvoiceDocumentTypeEnum::PROFORMA => 'proforma-',
+                InvoiceDocumentTypeEnum::ADVANCE_TAX_DOCUMENT => 'advance-tax-document-',
+                InvoiceDocumentTypeEnum::ADVANCE_TAX_CORRECTION => 'advance-tax-correction-',
                 InvoiceDocumentTypeEnum::INVOICE => 'invoice-',
             } . $invoice->getNumber() . '.pdf"',
         ]);

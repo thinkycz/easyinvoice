@@ -114,7 +114,12 @@ export interface Invoice {
     total_vat: string;
     total_with_vat: string;
     status: 'draft' | 'issued' | 'paid' | 'cancelled';
-    document_type: 'invoice' | 'credit_note' | 'proforma';
+    document_type:
+        | 'invoice'
+        | 'credit_note'
+        | 'proforma'
+        | 'advance_tax_document'
+        | 'advance_tax_correction';
     source_proforma_id: number | null;
     source_proforma_number: string | null;
     final_invoice_id: number | null;
@@ -135,6 +140,59 @@ export interface Invoice {
     payments?: InvoicePayment[];
     credit_notes?: InvoiceCreditNoteLink[];
     advance_allocations?: InvoiceAdvanceAllocation[];
+    advance_tax_lines?: InvoiceAdvanceTaxLine[];
+    vat_settlement_lines?: InvoiceVatSettlementLine[];
+    advance_tax_source?: AdvanceTaxSource | null;
+    advance_tax_documents?: AdvanceTaxSource[];
+}
+
+export interface InvoiceAdvanceTaxLine {
+    vat_rate: string;
+    base_amount: string;
+    vat_amount: string;
+    gross_amount: string;
+}
+
+export interface InvoiceVatSettlementLine {
+    vat_rate: string;
+    supply_base_amount: string;
+    supply_vat_amount: string;
+    supply_gross_amount: string;
+    advance_base_amount: string;
+    advance_vat_amount: string;
+    advance_gross_amount: string;
+    difference_base_amount: string;
+    difference_vat_amount: string;
+    difference_gross_amount: string;
+}
+
+export interface AdvanceTaxSource {
+    proforma_id: number;
+    proforma_number: string | null;
+    payment_id: number;
+    paid_on: string;
+    original_document_id: number;
+    original_document_number: string | null;
+    correction_document_id: number | null;
+    correction_document_number: string | null;
+}
+
+export interface AdvanceTaxComplianceItem {
+    proforma_id: number;
+    proforma_number: string | null;
+    payment_id: number;
+    amount: string;
+    paid_on: string;
+    reversed_at: string | null;
+    state: 'eligible' | 'manual_review';
+    reason: string | null;
+}
+
+export interface AdvanceTaxDeliveryIssue {
+    invoice_id: number;
+    number: string | null;
+    document_type: 'advance_tax_document' | 'advance_tax_correction';
+    state: 'missing_recipient' | 'delivery_failed';
 }
 
 export interface InvoiceAdvanceAllocation {

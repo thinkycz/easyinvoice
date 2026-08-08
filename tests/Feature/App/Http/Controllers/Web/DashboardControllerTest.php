@@ -13,6 +13,7 @@ use App\Services\InvoicePaymentService;
 use Database\Factories\ClientFactory;
 use Database\Factories\CompanyFactory;
 use Database\Factories\InvoiceFactory;
+use Database\Factories\InvoiceItemFactory;
 use Database\Factories\UserFactory;
 use Illuminate\Support\Carbon;
 use Thinkycz\LaravelCore\Support\Typer;
@@ -55,9 +56,16 @@ use Thinkycz\LaravelCore\Support\Typer;
         'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
         'number' => '92609001', 'variable_symbol' => '92609001',
         'document_type' => InvoiceDocumentTypeEnum::PROFORMA->value, 'tax_date' => null,
-        'status' => InvoiceStatusEnum::ISSUED->value, 'total_with_vat' => '100.00',
+        'status' => InvoiceStatusEnum::ISSUED->value, 'total_without_vat' => '82.64',
+        'total_vat' => '17.36', 'total_with_vat' => '100.00',
+        'company_snapshot' => ['legal_name' => 'Issuer', 'is_vat_payer' => true],
+        'client_snapshot' => ['name' => 'Client', 'email' => null], 'bank_snapshot' => [],
         'issue_date' => '2026-09-18', 'due_date' => '2026-09-30', 'issued_at' => '2026-09-18 10:00:00',
     ]), Invoice::class);
+    InvoiceItemFactory::new()->createOne([
+        'invoice_id' => $proforma->getKey(), 'unit_price_without_vat' => '82.64',
+        'total_without_vat' => '82.64', 'total_vat' => '17.36', 'total_with_vat' => '100.00',
+    ]);
     $service = new InvoicePaymentService();
     $service->record($overdue, $company, $user, '40.00', '2026-09-05', InvoicePaymentSourceEnum::MANUAL, null, null, null);
     $service->record($current, $company, $user, '50.00', '2026-09-16', InvoicePaymentSourceEnum::MANUAL, null, null, null);
@@ -71,6 +79,7 @@ use Thinkycz\LaravelCore\Support\Typer;
     $response->assertJsonPath('props.metrics.overdue_count', 1);
     $response->assertJsonPath('props.metrics.open_proformas', '75.00');
     $response->assertJsonPath('props.metrics.open_proformas_count', 1);
+    $response->assertJsonPath('props.metrics.advance_tax_compliance_count', 1);
     Carbon::setTestNow();
 });
 
