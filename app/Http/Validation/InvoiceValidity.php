@@ -79,4 +79,19 @@ class InvoiceValidity
      * Paid-at rules.
      */
     public function paidAt(): Validity { return $this->baseValidity->date(); }
+
+    /**
+     * Corrected invoice-item id rules.
+     */
+    public function correctedInvoiceItemId(): Validity { return $this->baseValidity->id()->exists('invoice_items', 'id'); }
+
+    /**
+     * Correction-reason rules.
+     */
+    public function correctionReason(): Validity { return $this->baseValidity->make()->string(2000, 1); }
+
+    /**
+     * Cancellation-reason rules.
+     */
+    public function cancellationReason(): Validity { return $this->baseValidity->make()->string(2000, 1); }
 }

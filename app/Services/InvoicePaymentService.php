@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoicePaymentSourceEnum;
 use App\Enums\InvoicePaymentStateEnum;
 use App\Enums\InvoiceStatusEnum;
@@ -125,27 +126,32 @@ class InvoicePaymentService
     /**
      * Calculate active settlement totals for one invoice.
      *
-     * @return array{amount_paid:string,amount_due:string,overpaid_amount:string,state:string,can_undo_mark_paid:bool}
+     * @return array{original_amount:string,credited_amount:string,adjusted_amount:string,amount_paid:string,amount_due:string,overpaid_amount:string,state:string,can_undo_mark_paid:bool}
      */
     public function summary(Invoice $invoice): array
     {
         $totalCents = $this->toCents($invoice->getTotalWithVat());
+        $creditedCents = $this->creditedCents($invoice);
+        $adjustedCents = \max($totalCents - $creditedCents, 0);
         $active = InvoicePayment::query()->where('company_id', $invoice->getCompanyId())
             ->where('invoice_id', $invoice->getKey())->whereNull('reversed_at')->orderBy('paid_on')->orderBy('id')->get();
         $paidCents = 0;
         foreach ($active as $payment) { $paidCents += $this->toCents($payment->getAmount()); }
         $state = match (true) {
-            $paidCents === 0 => InvoicePaymentStateEnum::UNPAID,
-            $paidCents < $totalCents => InvoicePaymentStateEnum::PARTIAL,
-            $paidCents === $totalCents => InvoicePaymentStateEnum::SETTLED,
+            $paidCents === 0 && $adjustedCents > 0 => InvoicePaymentStateEnum::UNPAID,
+            $paidCents < $adjustedCents => InvoicePaymentStateEnum::PARTIAL,
+            $paidCents === $adjustedCents => InvoicePaymentStateEnum::SETTLED,
             default => InvoicePaymentStateEnum::OVERPAID,
         };
         $sole = $active->count() === 1 ? Typer::assertInstance($active->first(), InvoicePayment::class) : null;
 
         return [
+            'original_amount' => $this->formatCents($totalCents),
+            'credited_amount' => $this->formatCents($creditedCents),
+            'adjusted_amount' => $this->formatCents($adjustedCents),
             'amount_paid' => $this->formatCents($paidCents),
-            'amount_due' => $this->formatCents(\max($totalCents - $paidCents, 0)),
-            'overpaid_amount' => $this->formatCents(\max($paidCents - $totalCents, 0)),
+            'amount_due' => $this->formatCents(\max($adjustedCents - $paidCents, 0)),
+            'overpaid_amount' => $this->formatCents(\max($paidCents - $adjustedCents, 0)),
             'state' => $state->value,
             'can_undo_mark_paid' => $sole?->getSource() === InvoicePaymentSourceEnum::MARK_PAID,
         ];
@@ -194,10 +200,18 @@ class InvoicePaymentService
         }
         $outstandingCents = 0;
         foreach ($invoices as $invoice) {
-            $outstandingCents += \max($this->toCents($invoice->getTotalWithVat()) - ($paidByInvoice[$invoice->getKey()] ?? 0), 0);
+            $outstandingCents += \max($this->adjustedTotalCents($invoice) - ($paidByInvoice[$invoice->getKey()] ?? 0), 0);
         }
 
         return $this->formatCents($outstandingCents);
+    }
+
+    /**
+     * Recalculate lifecycle fields after a correction changes the adjusted total.
+     */
+    public function recalculate(Invoice $invoice): void
+    {
+        $this->synchronize($invoice);
     }
 
     /**
@@ -216,7 +230,8 @@ class InvoicePaymentService
      */
     protected function assertPayable(Invoice $invoice): void
     {
-        if (!\in_array($invoice->getStatus(), [InvoiceStatusEnum::ISSUED, InvoiceStatusEnum::PAID], true)) {
+        if ($invoice->getDocumentType() !== InvoiceDocumentTypeEnum::INVOICE ||
+            !\in_array($invoice->getStatus(), [InvoiceStatusEnum::ISSUED, InvoiceStatusEnum::PAID], true)) {
             throw new ConflictHttpException('Only issued or paid invoices accept payments.');
         }
     }
@@ -226,7 +241,7 @@ class InvoicePaymentService
      */
     protected function synchronize(Invoice $invoice): void
     {
-        $totalCents = $this->toCents($invoice->getTotalWithVat());
+        $totalCents = $this->adjustedTotalCents($invoice);
         $paidCents = 0;
         $settledOn = null;
         $payments = InvoicePayment::query()->where('company_id', $invoice->getCompanyId())
@@ -239,6 +254,42 @@ class InvoicePaymentService
             'status' => $settledOn === null ? InvoiceStatusEnum::ISSUED->value : InvoiceStatusEnum::PAID->value,
             'paid_at' => $settledOn,
         ]);
+    }
+
+    /**
+     * Return the original total after all issued corrective documents.
+     */
+    protected function adjustedTotalCents(Invoice $invoice): int
+    {
+        return \max($this->toCents($invoice->getTotalWithVat()) - $this->creditedCents($invoice), 0);
+    }
+
+    /**
+     * Sum absolute issued credit-note totals linked to one invoice.
+     */
+    protected function creditedCents(Invoice $invoice): int
+    {
+        $credited = 0;
+        $credits = Invoice::query()
+            ->where('company_id', $invoice->getCompanyId())
+            ->where('corrected_invoice_id', $invoice->getKey())
+            ->where('document_type', InvoiceDocumentTypeEnum::CREDIT_NOTE->value)
+            ->where('status', InvoiceStatusEnum::ISSUED->value)
+            ->get();
+        foreach ($credits as $credit) { $credited += \abs($this->toSignedCents($credit->getTotalWithVat())); }
+
+        return $credited;
+    }
+
+    /**
+     * Convert a signed decimal currency amount to cents.
+     */
+    protected function toSignedCents(string $amount): int
+    {
+        $negative = \str_starts_with($amount, '-');
+        $cents = $this->toCents(\mb_ltrim($amount, '-'));
+
+        return $negative ? -$cents : $cents;
     }
 
     /**

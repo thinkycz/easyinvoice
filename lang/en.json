@@ -46,5 +46,12 @@
     "Invoice email queued.": "Invoice email queued.",
     "Invoice email could not be delivered.": "The invoice email could not be delivered.",
     "Payment recorded.": "Payment recorded.",
-    "Payment reversed with invoice shortcut.": "Payment reversed with invoice shortcut."
+    "Payment reversed with invoice shortcut.": "Payment reversed with invoice shortcut.",
+    "Invoice cancelled.": "Invoice cancelled.",
+    "Credit note draft created.": "Credit note draft created.",
+    "Credit note draft updated.": "Credit note draft updated.",
+    "Credit note draft deleted.": "Credit note draft deleted.",
+    "Credit note issued.": "Credit note issued.",
+    "Opravný doklad :number – :company": "Opravný doklad :number – :company",
+    "Credit note email default body.": "Dobrý den,\n\nv příloze zasíláme opravný doklad č. :number k faktuře č. :original_number na částku :total CZK.\n\nS pozdravem\n:company"
 }

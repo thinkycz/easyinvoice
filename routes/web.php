@@ -17,7 +17,9 @@ use App\Http\Controllers\Web\ConversationController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\Invoicing\ClientController;
 use App\Http\Controllers\Web\Invoicing\CompanyController;
+use App\Http\Controllers\Web\Invoicing\InvoiceCancellationController;
 use App\Http\Controllers\Web\Invoicing\InvoiceController;
+use App\Http\Controllers\Web\Invoicing\InvoiceCreditNoteController;
 use App\Http\Controllers\Web\Invoicing\InvoiceEmailController;
 use App\Http\Controllers\Web\Invoicing\InvoicePaymentController;
 use App\Http\Controllers\Web\Invoicing\ProjectController;
@@ -95,6 +97,13 @@ Resolver::resolveRouteRegistrar()
         $router->post('invoices/{invoice}/payments/{payment}/reverse', [InvoicePaymentController::class, 'reverse']);
         $router->get('invoices/{invoice}/pdf', [InvoiceController::class, 'pdf']);
         $router->post('invoices/{invoice}/emails', [InvoiceEmailController::class, 'store']);
+        $router->post('invoices/{invoice}/cancel', [InvoiceCancellationController::class, 'store']);
+        $router->get('invoices/{invoice}/credit-notes/create', [InvoiceCreditNoteController::class, 'create']);
+        $router->post('invoices/{invoice}/credit-notes', [InvoiceCreditNoteController::class, 'store']);
+        $router->get('credit-notes/{creditNote}/edit', [InvoiceCreditNoteController::class, 'edit']);
+        $router->post('credit-notes/{creditNote}', [InvoiceCreditNoteController::class, 'update']);
+        $router->delete('credit-notes/{creditNote}', [InvoiceCreditNoteController::class, 'destroy']);
+        $router->post('credit-notes/{creditNote}/issue', [InvoiceCreditNoteController::class, 'issue']);
 
         $router->get('conversations/{id}', [ConversationController::class, 'show']);
         $router->delete('conversations/{id}', [ConversationController::class, 'destroy']);

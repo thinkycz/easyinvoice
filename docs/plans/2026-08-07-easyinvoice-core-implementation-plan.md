@@ -40,6 +40,14 @@
 - Preserve the draft/issued/paid lifecycle while deriving unpaid, partial, settled, and overpaid presentation from active payments.
 - Update invoice detail, list filtering, dashboard balances, and email defaults without changing immutable issued PDFs.
 
+## Phase 10: Credit notes and controlled cancellation
+
+- Add standard-invoice and credit-note document types, corrective-document lineage, immutable cancellation audit fields, and linked corrective items.
+- Support positive correction entry with authoritative negative persisted totals, original-line caps, transactional issuing, and type-aware immutable PDFs and emails.
+- Recalculate settlement against the original invoice's adjusted total while retaining payment and correction audit history.
+- Allow controlled internal cancellation only for eligible unsent, unpaid invoices, without reusing their number or deleting their artifacts.
+- Add corrective-document UI, filters, dashboard netting, three-locale copy, and focused browser coverage.
+
 ## Implementation Constraints
 
 - Use core scaffolding commands after dependencies are installed, then adapt generated code to the Inertia web conventions.

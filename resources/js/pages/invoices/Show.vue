@@ -48,6 +48,10 @@ const reversalProcessing = ref(false);
 const reversalErrors = reactive<Record<string, string>>({});
 const reversalPayment = ref<InvoicePayment | null>(null);
 const reversalForm = reactive({ reason: '' });
+const cancellationOpen = ref(false);
+const cancellationProcessing = ref(false);
+const cancellationErrors = reactive<Record<string, string>>({});
+const cancellationForm = reactive({ reason: '' });
 
 const money = (value: string) =>
     new Intl.NumberFormat('cs-CZ', {
@@ -59,19 +63,29 @@ const dateTime = (value: string) =>
         dateStyle: 'medium',
         timeStyle: 'short',
     }).format(new Date(value));
-const issue = () => router.post(`/invoices/${props.invoice.id}/issue`);
+const issue = () =>
+    router.post(
+        props.invoice.document_type === 'credit_note'
+            ? `/credit-notes/${props.invoice.id}/issue`
+            : `/invoices/${props.invoice.id}/issue`,
+    );
 const paid = () =>
     router.post(`/invoices/${props.invoice.id}/mark-paid`, {
         paid_at: new Date().toISOString().slice(0, 10),
     });
 const undo = () => router.post(`/invoices/${props.invoice.id}/undo-payment`);
-const destroy = () => router.delete(`/invoices/${props.invoice.id}`);
+const destroy = () =>
+    router.delete(
+        props.invoice.document_type === 'credit_note'
+            ? `/credit-notes/${props.invoice.id}`
+            : `/invoices/${props.invoice.id}`,
+    );
 const clearErrors = (errors: Record<string, string>) => {
     Object.keys(errors).forEach((key) => delete errors[key]);
 };
 const openPayment = () => {
     Object.assign(paymentForm, {
-        amount: props.invoice.payment_summary.amount_due,
+        amount: props.invoice.payment_summary?.amount_due ?? '0.00',
         paid_on: new Date().toISOString().slice(0, 10),
         variable_symbol: props.invoice.variable_symbol ?? '',
         reference: '',
@@ -176,13 +190,52 @@ const sendEmail = () => {
 };
 const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
     delivery.sent_at ?? delivery.failed_at ?? delivery.queued_at;
+const openCancellation = () => {
+    cancellationForm.reason = '';
+    clearErrors(cancellationErrors);
+    cancellationOpen.value = true;
+};
+const closeCancellation = () => {
+    if (!cancellationProcessing.value) {
+        cancellationOpen.value = false;
+        clearErrors(cancellationErrors);
+    }
+};
+const cancelInvoice = () => {
+    router.post(`/invoices/${props.invoice.id}/cancel`, cancellationForm, {
+        preserveScroll: true,
+        onStart: () => {
+            cancellationProcessing.value = true;
+            clearErrors(cancellationErrors);
+        },
+        onError: (errors) => Object.assign(cancellationErrors, errors),
+        onSuccess: () => {
+            cancellationOpen.value = false;
+        },
+        onFinish: () => {
+            cancellationProcessing.value = false;
+        },
+    });
+};
 </script>
 
 <template>
-    <AppLayout :title="invoice.number ?? t('invoices.draft')">
+    <AppLayout
+        :title="
+            invoice.number ??
+            (invoice.document_type === 'credit_note'
+                ? t('corrections.credit_note_draft')
+                : t('invoices.draft'))
+        "
+    >
         <div class="flex h-full flex-col gap-6 overflow-y-auto pb-8">
             <PageHeader
-                :title="invoice.number ?? t('invoices.draft')"
+                :title="
+                    invoice.number ??
+                    (invoice.document_type === 'credit_note'
+                        ? t('corrections.credit_note_draft')
+                        : t('invoices.draft'))
+                "
                 :description="invoice.client_name"
             >
                 <template #actions>
@@ -191,7 +244,11 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                     </StatusBadge>
                     <Link
                         v-if="invoice.status === 'draft'"
-                        :href="`/invoices/${invoice.id}/edit`"
+                        :href="
+                            invoice.document_type === 'credit_note'
+                                ? `/credit-notes/${invoice.id}/edit`
+                                : `/invoices/${invoice.id}/edit`
+                        "
                         class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
                     >
                         {{ t('common.edit') }}
@@ -211,14 +268,18 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                         PDF
                     </a>
                     <button
-                        v-if="invoice.status !== 'draft'"
+                        v-if="email_defaults"
                         class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
                         @click="openEmail"
                     >
                         {{ t('invoice_email.send') }}
                     </button>
                     <button
-                        v-if="invoice.status !== 'draft'"
+                        v-if="
+                            invoice.document_type === 'invoice' &&
+                            (invoice.status === 'issued' ||
+                                invoice.status === 'paid')
+                        "
                         class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
                         @click="openPayment"
                     >
@@ -227,7 +288,8 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                     <button
                         v-if="
                             invoice.status === 'issued' &&
-                            invoice.payment_summary.amount_due !== '0.00'
+                            invoice.document_type === 'invoice' &&
+                            invoice.payment_summary?.amount_due !== '0.00'
                         "
                         class="rounded-xl bg-primary px-4 py-2 text-xs text-white"
                         @click="paid"
@@ -235,11 +297,29 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                         {{ t('invoices.mark_paid') }}
                     </button>
                     <button
-                        v-if="invoice.payment_summary.can_undo_mark_paid"
+                        v-if="invoice.payment_summary?.can_undo_mark_paid"
                         class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
                         @click="undo"
                     >
                         {{ t('invoices.undo_payment') }}
+                    </button>
+                    <Link
+                        v-if="
+                            invoice.document_type === 'invoice' &&
+                            (invoice.status === 'issued' ||
+                                invoice.status === 'paid')
+                        "
+                        :href="`/invoices/${invoice.id}/credit-notes/create`"
+                        class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
+                    >
+                        {{ t('corrections.create_credit_note') }}
+                    </Link>
+                    <button
+                        v-if="invoice.can_cancel"
+                        class="rounded-xl border border-error-red px-4 py-2 text-xs text-error-red"
+                        @click="openCancellation"
+                    >
+                        {{ t('corrections.cancel_invoice') }}
                     </button>
                 </template>
             </PageHeader>
@@ -263,7 +343,7 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                                     : ''
                             "
                         >
-                            {{ invoice.due_date }}
+                            {{ invoice.due_date || '—' }}
                         </dd>
                     </div>
                     <div>
@@ -273,6 +353,53 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                         <dd>{{ invoice.project_name || '—' }}</dd>
                     </div>
                 </dl>
+            </Card>
+
+            <Card v-if="invoice.document_type === 'credit_note'">
+                <h2 class="font-heading text-lg font-bold">
+                    {{ t('corrections.credit_note') }}
+                </h2>
+                <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-3">
+                    <div>
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('corrections.corrects_invoice') }}
+                        </dt>
+                        <dd>
+                            <Link
+                                v-if="invoice.corrected_invoice_id"
+                                :href="`/invoices/${invoice.corrected_invoice_id}`"
+                                class="font-semibold text-primary"
+                                >{{ invoice.corrected_invoice_number }}</Link
+                            >
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('corrections.correction_date') }}
+                        </dt>
+                        <dd>{{ invoice.correction_date }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('corrections.reason') }}
+                        </dt>
+                        <dd>{{ invoice.correction_reason }}</dd>
+                    </div>
+                </dl>
+            </Card>
+
+            <Card v-if="invoice.status === 'cancelled'">
+                <h2 class="font-heading text-lg font-bold text-error-red">
+                    {{ t('corrections.cancelled_invoice') }}
+                </h2>
+                <p class="mt-2 text-sm">{{ invoice.cancellation_reason }}</p>
+                <p class="mt-1 text-xs text-on-surface-variant">
+                    {{
+                        invoice.cancelled_at
+                            ? dateTime(invoice.cancelled_at)
+                            : ''
+                    }}
+                </p>
             </Card>
 
             <Card>
@@ -303,7 +430,7 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                 </div>
             </Card>
 
-            <Card v-if="invoice.status !== 'draft'">
+            <Card v-if="invoice.payment_summary">
                 <div
                     class="mb-4 flex flex-wrap items-center justify-between gap-3"
                 >
@@ -315,17 +442,29 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                             {{ t('payments.summary_description') }}
                         </p>
                     </div>
-                    <StatusBadge :status="invoice.payment_summary.state">
-                        {{ t(`status.${invoice.payment_summary.state}`) }}
+                    <StatusBadge :status="invoice.payment_summary!.state">
+                        {{ t(`status.${invoice.payment_summary!.state}`) }}
                     </StatusBadge>
                 </div>
-                <dl class="grid gap-4 text-sm sm:grid-cols-4">
+                <dl class="grid gap-4 text-sm sm:grid-cols-5">
                     <div>
                         <dt class="text-xs text-on-surface-variant">
                             {{ t('invoices.total') }}
                         </dt>
                         <dd class="font-semibold">
-                            {{ money(invoice.total_with_vat) }}
+                            {{
+                                money(invoice.payment_summary!.original_amount)
+                            }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('corrections.credited') }}
+                        </dt>
+                        <dd class="font-semibold">
+                            {{
+                                money(invoice.payment_summary!.credited_amount)
+                            }}
                         </dd>
                     </div>
                     <div>
@@ -333,7 +472,7 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                             {{ t('payments.paid') }}
                         </dt>
                         <dd class="font-semibold">
-                            {{ money(invoice.payment_summary.amount_paid) }}
+                            {{ money(invoice.payment_summary!.amount_paid) }}
                         </dd>
                     </div>
                     <div>
@@ -341,21 +480,32 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                             {{ t('payments.remaining') }}
                         </dt>
                         <dd class="font-semibold">
-                            {{ money(invoice.payment_summary.amount_due) }}
+                            {{ money(invoice.payment_summary!.amount_due) }}
                         </dd>
                     </div>
                     <div>
                         <dt class="text-xs text-on-surface-variant">
-                            {{ t('payments.overpaid') }}
+                            {{ t('corrections.adjusted_total') }}
                         </dt>
                         <dd class="font-semibold">
-                            {{ money(invoice.payment_summary.overpaid_amount) }}
+                            {{
+                                money(invoice.payment_summary!.adjusted_amount)
+                            }}
                         </dd>
                     </div>
                 </dl>
+                <div
+                    v-if="invoice.payment_summary!.overpaid_amount !== '0.00'"
+                    class="mt-4 rounded-xl bg-surface-container-low p-3 text-sm"
+                >
+                    {{ t('payments.overpaid') }}:
+                    <strong>{{
+                        money(invoice.payment_summary!.overpaid_amount)
+                    }}</strong>
+                </div>
             </Card>
 
-            <Card v-if="invoice.status !== 'draft'">
+            <Card v-if="invoice.payment_summary">
                 <div class="mb-4 flex items-center justify-between gap-3">
                     <div>
                         <h2 class="font-heading text-lg font-bold">
@@ -441,6 +591,30 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                 </div>
             </Card>
 
+            <Card
+                v-if="
+                    invoice.document_type === 'invoice' &&
+                    invoice.credit_notes?.length
+                "
+            >
+                <h2 class="font-heading text-lg font-bold">
+                    {{ t('corrections.linked_credit_notes') }}
+                </h2>
+                <div class="mt-3 divide-y divide-outline-glass">
+                    <Link
+                        v-for="credit in invoice.credit_notes"
+                        :key="credit.id"
+                        :href="`/invoices/${credit.id}`"
+                        class="grid grid-cols-[1fr_auto] gap-3 py-3 text-sm"
+                    >
+                        <span>{{
+                            credit.number ?? t('corrections.credit_note_draft')
+                        }}</span>
+                        <strong>{{ money(credit.total_with_vat) }}</strong>
+                    </Link>
+                </div>
+            </Card>
+
             <Card v-if="invoice.status !== 'draft'">
                 <div class="mb-4 flex items-center justify-between gap-3">
                     <div>
@@ -451,7 +625,11 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                             {{ t('invoice_email.history_description') }}
                         </p>
                     </div>
-                    <Button class="shrink-0" @click="openEmail">
+                    <Button
+                        v-if="email_defaults"
+                        class="shrink-0"
+                        @click="openEmail"
+                    >
                         {{ t('invoice_email.send_again') }}
                     </Button>
                 </div>
@@ -757,7 +935,11 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                 >
                     <strong>{{ t('invoice_email.attachment') }}</strong>
                     <div class="mt-1 text-on-surface-variant">
-                        invoice-{{ invoice.number }}.pdf · application/pdf
+                        {{
+                            invoice.document_type === 'credit_note'
+                                ? 'credit-note'
+                                : 'invoice'
+                        }}-{{ invoice.number }}.pdf · application/pdf
                     </div>
                 </div>
                 <div class="flex justify-end gap-2">
@@ -774,6 +956,51 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                                 ? t('invoice_email.sending')
                                 : t('invoice_email.send')
                         }}
+                    </Button>
+                </div>
+            </form>
+        </ModalOverlay>
+
+        <ModalOverlay
+            :open="cancellationOpen"
+            labelled-by="invoice-cancellation-title"
+            panel-class="max-w-md"
+            @close="closeCancellation"
+        >
+            <form class="grid gap-4" @submit.prevent="cancelInvoice">
+                <div>
+                    <h2
+                        id="invoice-cancellation-title"
+                        class="font-heading text-xl font-bold"
+                    >
+                        {{ t('corrections.cancel_invoice') }}
+                    </h2>
+                    <p class="mt-1 text-xs text-on-surface-variant">
+                        {{ t('corrections.cancel_description') }}
+                    </p>
+                </div>
+                <div>
+                    <Label for="invoice-cancellation-reason" required>
+                        {{ t('corrections.reason') }}
+                    </Label>
+                    <textarea
+                        id="invoice-cancellation-reason"
+                        v-model="cancellationForm.reason"
+                        required
+                        class="min-h-24 w-full rounded-xl border border-outline-glass bg-white p-3 text-xs outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
+                    />
+                    <FieldError :message="cancellationErrors.reason" />
+                </div>
+                <div class="flex justify-end gap-2">
+                    <Button
+                        class="border-outline-glass bg-white text-on-surface shadow-none"
+                        :disabled="cancellationProcessing"
+                        @click="closeCancellation"
+                    >
+                        {{ t('common.cancel') }}
+                    </Button>
+                    <Button type="submit" :disabled="cancellationProcessing">
+                        {{ t('corrections.confirm_cancel') }}
                     </Button>
                 </div>
             </form>

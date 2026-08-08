@@ -26,6 +26,11 @@ class InvoiceItem extends BaseModel
     public function getInvoiceId(): int { return $this->assertInt('invoice_id'); }
 
     /**
+     * Corrected invoice-item id getter.
+     */
+    public function getCorrectedInvoiceItemId(): int|null { return $this->assertNullableInt('corrected_invoice_item_id'); }
+
+    /**
      * Description getter.
      */
     public function getDescription(): string { return $this->assertString('description'); }
@@ -76,12 +81,17 @@ class InvoiceItem extends BaseModel
     public function invoice(): BelongsTo { return $this->belongsTo(Invoice::class); }
 
     /**
+     * @return BelongsTo<InvoiceItem, $this>
+     */
+    public function correctedInvoiceItem(): BelongsTo { return $this->belongsTo(self::class, 'corrected_invoice_item_id'); }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
-            'invoice_id' => 'integer', 'quantity' => 'decimal:3', 'unit_price_without_vat' => 'decimal:2',
+            'invoice_id' => 'integer', 'corrected_invoice_item_id' => 'integer', 'quantity' => 'decimal:3', 'unit_price_without_vat' => 'decimal:2',
             'vat_rate_snapshot' => 'decimal:2', 'total_without_vat' => 'decimal:2', 'total_vat' => 'decimal:2',
             'total_with_vat' => 'decimal:2', 'order_index' => 'integer',
         ];

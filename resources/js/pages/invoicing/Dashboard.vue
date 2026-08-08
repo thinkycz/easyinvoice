@@ -25,6 +25,12 @@ const money = (value: string) =>
         style: 'currency',
         currency: 'CZK',
     }).format(Number(value));
+const badgeStatus = (invoice: Invoice) =>
+    invoice.status === 'draft' ||
+    invoice.status === 'cancelled' ||
+    invoice.document_type === 'credit_note'
+        ? invoice.status
+        : (invoice.payment_summary?.state ?? invoice.status);
 </script>
 
 <template>
@@ -108,25 +114,16 @@ const money = (value: string) =>
                                     · {{ invoice.client_name }}
                                 </p>
                                 <p class="text-xs text-on-surface-variant">
-                                    {{ invoice.due_date }}
+                                    {{ invoice.due_date || '—' }}
                                 </p>
                             </div>
                             <div class="flex items-center gap-3">
                                 <strong>{{
                                     money(invoice.total_with_vat)
                                 }}</strong
-                                ><StatusBadge
-                                    :status="
-                                        invoice.status === 'draft'
-                                            ? invoice.status
-                                            : invoice.payment_summary.state
-                                    "
-                                    >{{
-                                        t(
-                                            `status.${invoice.status === 'draft' ? invoice.status : invoice.payment_summary.state}`,
-                                        )
-                                    }}</StatusBadge
-                                >
+                                ><StatusBadge :status="badgeStatus(invoice)">{{
+                                    t(`status.${badgeStatus(invoice)}`)
+                                }}</StatusBadge>
                             </div>
                         </Link>
                     </div>

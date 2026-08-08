@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notifications;
 
+use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoiceEmailStatusEnum;
 use App\Models\Invoice;
 use App\Models\InvoiceEmailDelivery;
@@ -67,7 +68,7 @@ class InvoiceEmailNotification extends Notification implements ShouldQueueAfterC
             ->line($delivery->getBody())
             ->attachData(
                 Resolver::resolve(InvoicePdfService::class)->contents($invoice),
-                'invoice-' . $invoice->getNumber() . '.pdf',
+                ($invoice->getDocumentType() === InvoiceDocumentTypeEnum::CREDIT_NOTE ? 'credit-note-' : 'invoice-') . $invoice->getNumber() . '.pdf',
                 ['mime' => 'application/pdf'],
             );
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Client;
 use App\Models\Company;
@@ -31,7 +32,7 @@ class InvoiceIssueService
                 Invoice::class,
             );
 
-            if ($locked === null || $locked->getStatus() !== InvoiceStatusEnum::DRAFT) {
+            if ($locked === null || $locked->getDocumentType() !== InvoiceDocumentTypeEnum::INVOICE || $locked->getStatus() !== InvoiceStatusEnum::DRAFT) {
                 throw new ConflictHttpException('Invoice is not an editable draft.');
             }
 

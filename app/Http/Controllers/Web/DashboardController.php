@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web;
 
+use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Invoice;
 use App\Models\User;
@@ -30,7 +31,7 @@ class DashboardController
 
         $start = Carbon::today()->startOfMonth();
         $base = Invoice::query()->where('company_id', $company->getKey());
-        $outstanding = (clone $base)->where('status', InvoiceStatusEnum::ISSUED->value);
+        $outstanding = (clone $base)->where('document_type', InvoiceDocumentTypeEnum::INVOICE->value)->where('status', InvoiceStatusEnum::ISSUED->value);
         $overdue = (clone $outstanding)->whereDate('due_date', '<', Carbon::today());
         $paymentService = Resolver::resolve(InvoicePaymentService::class);
         $recent = (clone $base)->latest('issue_date')->limit(5)->get()
@@ -38,10 +39,19 @@ class DashboardController
 
         return Inertia::render('invoicing/Dashboard', [
             'metrics' => [
-                'current_month_issued' => (string) (clone $base)->whereIn('status', [InvoiceStatusEnum::ISSUED->value, InvoiceStatusEnum::PAID->value])->whereDate('issue_date', '>=', $start)->sum('total_with_vat'),
+                'current_month_issued' => (string) (clone $base)
+                    ->where(static function ($query): void {
+                        $query->where(static function ($standard): void {
+                            $standard->where('document_type', InvoiceDocumentTypeEnum::INVOICE->value)
+                                ->whereIn('status', [InvoiceStatusEnum::ISSUED->value, InvoiceStatusEnum::PAID->value]);
+                        })->orWhere(static function ($credit): void {
+                            $credit->where('document_type', InvoiceDocumentTypeEnum::CREDIT_NOTE->value)
+                                ->where('status', InvoiceStatusEnum::ISSUED->value);
+                        });
+                    })->whereDate('issue_date', '>=', $start)->sum('total_with_vat'),
                 'unpaid' => $paymentService->outstandingTotal(clone $outstanding),
                 'overdue' => $paymentService->outstandingTotal(clone $overdue),
-                'overdue_count' => $overdue->count(),
+                'overdue_count' => $overdue->get()->filter(static fn(Invoice $invoice): bool => Resolver::resolve(InvoicePaymentService::class)->summary($invoice)['amount_due'] !== '0.00')->count(),
             ],
             'recent_invoices' => $recent,
         ]);

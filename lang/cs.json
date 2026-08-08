@@ -46,5 +46,12 @@
     "Invoice email queued.": "E-mail s fakturou byl zařazen k odeslání.",
     "Invoice email could not be delivered.": "E-mail s fakturou se nepodařilo doručit.",
     "Payment recorded.": "Platba byla zaznamenána.",
-    "Payment reversed with invoice shortcut.": "Platba byla vrácena rychlou akcí faktury."
+    "Payment reversed with invoice shortcut.": "Platba byla vrácena rychlou akcí faktury.",
+    "Invoice cancelled.": "Faktura byla interně stornována.",
+    "Credit note draft created.": "Koncept opravného dokladu byl vytvořen.",
+    "Credit note draft updated.": "Koncept opravného dokladu byl upraven.",
+    "Credit note draft deleted.": "Koncept opravného dokladu byl smazán.",
+    "Credit note issued.": "Opravný doklad byl vystaven.",
+    "Opravný doklad :number – :company": "Opravný doklad :number – :company",
+    "Credit note email default body.": "Dobrý den,\n\nv příloze zasíláme opravný doklad č. :number k faktuře č. :original_number na částku :total CZK.\n\nS pozdravem\n:company"
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Invoice;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -37,11 +38,18 @@ class InvoiceFactory extends Factory
             'total_vat' => '0.00',
             'total_with_vat' => '0.00',
             'status' => InvoiceStatusEnum::DRAFT->value,
+            'document_type' => InvoiceDocumentTypeEnum::INVOICE->value,
+            'corrected_invoice_id' => null,
+            'correction_reason' => null,
+            'correction_date' => null,
             'company_snapshot' => null,
             'client_snapshot' => null,
             'bank_snapshot' => null,
             'issued_at' => null,
             'paid_at' => null,
+            'cancelled_at' => null,
+            'cancelled_by_user_id' => null,
+            'cancellation_reason' => null,
             'pdf_path' => null,
             'pdf_generated_at' => null,
         ];

@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Enums\InvoiceDocumentTypeEnum;
+use App\Enums\InvoiceEmailStatusEnum;
+use App\Enums\InvoiceStatusEnum;
+use App\Models\Company;
+use App\Models\Invoice;
+use App\Models\InvoiceEmailDelivery;
+use App\Models\InvoicePayment;
+use App\Models\User;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Thinkycz\LaravelCore\Support\Typer;
+
+class InvoiceCancellationService
+{
+    /**
+     * Internally cancel an eligible invoice while preserving its number and artifacts.
+     */
+    public function cancel(Invoice $invoice, Company $company, User $user, string $reason): Invoice
+    {
+        return DB::transaction(function () use ($invoice, $company, $user, $reason): Invoice {
+            $locked = Typer::assertInstance(
+                Invoice::query()->where('company_id', $company->getKey())->whereKey($invoice->getKey())->lockForUpdate()->firstOrFail(),
+                Invoice::class,
+            );
+            if ($locked->getDocumentType() !== InvoiceDocumentTypeEnum::INVOICE || $locked->getStatus() !== InvoiceStatusEnum::ISSUED) {
+                throw new ConflictHttpException('Only active issued invoices may be cancelled internally.');
+            }
+            if (\mb_trim($reason) === '') { throw new ConflictHttpException('Cancellation reason is required.'); }
+            if (InvoicePayment::query()->where('company_id', $company->getKey())->where('invoice_id', $locked->getKey())->whereNull('reversed_at')->exists()) {
+                throw new ConflictHttpException('An invoice with payments cannot be cancelled internally.');
+            }
+            if (Invoice::query()->where('company_id', $company->getKey())->where('corrected_invoice_id', $locked->getKey())->exists()) {
+                throw new ConflictHttpException('An invoice with credit notes cannot be cancelled internally.');
+            }
+            if (InvoiceEmailDelivery::query()->where('company_id', $company->getKey())->where('invoice_id', $locked->getKey())
+                ->whereIn('status', [InvoiceEmailStatusEnum::QUEUED->value, InvoiceEmailStatusEnum::SENT->value])->exists()) {
+                throw new ConflictHttpException('An emailed invoice cannot be cancelled internally.');
+            }
+
+            $locked->update([
+                'status' => InvoiceStatusEnum::CANCELLED->value,
+                'cancelled_at' => Carbon::now(),
+                'cancelled_by_user_id' => $user->getKey(),
+                'cancellation_reason' => $reason,
+            ]);
+
+            return Typer::assertInstance($locked->refresh(), Invoice::class);
+        }, 5);
+    }
+
+    /**
+     * Report whether the invoice currently qualifies for internal cancellation.
+     */
+    public function canCancel(Invoice $invoice): bool
+    {
+        return $invoice->getDocumentType() === InvoiceDocumentTypeEnum::INVOICE &&
+            $invoice->getStatus() === InvoiceStatusEnum::ISSUED &&
+            !InvoicePayment::query()->where('company_id', $invoice->getCompanyId())->where('invoice_id', $invoice->getKey())->whereNull('reversed_at')->exists() &&
+            !Invoice::query()->where('company_id', $invoice->getCompanyId())->where('corrected_invoice_id', $invoice->getKey())->exists() &&
+            !InvoiceEmailDelivery::query()->where('company_id', $invoice->getCompanyId())->where('invoice_id', $invoice->getKey())
+                ->whereIn('status', [InvoiceEmailStatusEnum::QUEUED->value, InvoiceEmailStatusEnum::SENT->value])->exists();
+    }
+}

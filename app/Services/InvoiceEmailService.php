@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoicePaymentStateEnum;
 use App\Models\Invoice;
 use App\Models\InvoiceEmailDelivery;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Thinkycz\LaravelCore\Support\Resolver;
 use Thinkycz\LaravelCore\Support\Typer;
 
@@ -24,6 +26,19 @@ class InvoiceEmailService
         $client = Typer::assertArray($invoice->getClientSnapshot());
         $companyName = Typer::assertString($company['legal_name'] ?? null);
         $number = Typer::assertString($invoice->getNumber());
+        if ($invoice->getDocumentType() === InvoiceDocumentTypeEnum::CREDIT_NOTE) {
+            return [
+                'recipient' => Typer::assertNullableString($client['email'] ?? null) ?? '',
+                'subject' => Typer::assertString(\__('Opravný doklad :number – :company', ['number' => $number, 'company' => $companyName])),
+                'body' => Typer::assertString(\__('Credit note email default body.', [
+                    'number' => $number,
+                    'original_number' => Typer::assertInstance($invoice->correctedInvoice()->firstOrFail(), Invoice::class)->getNumber(),
+                    'total' => \number_format(\abs((float) $invoice->getTotalWithVat()), 2, ',', ' '),
+                    'company' => $companyName,
+                ])),
+            ];
+        }
+
         $summary = Resolver::resolve(InvoicePaymentService::class)->summary($invoice);
         $isPartial = $summary['state'] === InvoicePaymentStateEnum::PARTIAL->value;
 
@@ -37,7 +52,7 @@ class InvoiceEmailService
                 'number' => $number,
                 'total' => \number_format((float) $invoice->getTotalWithVat(), 2, ',', ' '),
                 'remaining' => \number_format((float) $summary['amount_due'], 2, ',', ' '),
-                'due_date' => $invoice->getDueDate()->format('d. m. Y'),
+                'due_date' => Typer::assertInstance($invoice->getDueDate(), Carbon::class)->format('d. m. Y'),
                 'company' => $companyName,
             ])),
         ];

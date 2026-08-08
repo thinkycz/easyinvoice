@@ -239,6 +239,27 @@
         "empty_description": "Send the invoice when it is ready for the client.",
         "sent_by": "Started by"
     },
+    "corrections": {
+        "credit_note": "Credit note",
+        "credit_note_draft": "Credit note draft",
+        "new_credit_note": "New credit note",
+        "edit_credit_note": "Edit credit note",
+        "create_credit_note": "Create credit note",
+        "corrects_invoice": "Corrects invoice",
+        "correction_date": "Correction date",
+        "reason": "Reason",
+        "items": "Corrected items",
+        "positive_entry_hint": "Enter positive correction values. The issued document stores and displays negative differences.",
+        "credited": "Credited",
+        "adjusted_total": "Adjusted total",
+        "linked_credit_notes": "Linked credit notes",
+        "cancel_invoice": "Cancel internally",
+        "cancelled_invoice": "Internally cancelled invoice",
+        "cancel_description": "Only an unpaid invoice that has not been delivered or corrected can be cancelled internally. Its number and records remain preserved.",
+        "confirm_cancel": "Confirm cancellation",
+        "all_document_types": "All document types",
+        "document_type": { "invoice": "Invoice", "credit_note": "Credit note" }
+    },
     "status": {
         "draft": "Draft",
         "issued": "Issued",
@@ -253,7 +274,8 @@
         "partial": "Partially paid",
         "settled": "Settled",
         "overpaid": "Overpaid",
-        "reversed": "Reversed"
+        "reversed": "Reversed",
+        "cancelled": "Cancelled"
     },
     "errors": {
         "failed_response": "Failed to generate response. Please try again."

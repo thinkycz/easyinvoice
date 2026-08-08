@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoiceStatusEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -77,7 +78,7 @@ class Invoice extends BaseModel
     /**
      * Due date getter.
      */
-    public function getDueDate(): Carbon { return $this->assertCarbon('due_date'); }
+    public function getDueDate(): Carbon|null { return $this->assertNullableCarbon('due_date'); }
 
     /**
      * Currency getter.
@@ -108,6 +109,26 @@ class Invoice extends BaseModel
      * Status getter.
      */
     public function getStatus(): InvoiceStatusEnum { return InvoiceStatusEnum::from($this->assertString('status')); }
+
+    /**
+     * Document-type getter.
+     */
+    public function getDocumentType(): InvoiceDocumentTypeEnum { return InvoiceDocumentTypeEnum::from($this->assertString('document_type')); }
+
+    /**
+     * Corrected invoice id getter.
+     */
+    public function getCorrectedInvoiceId(): int|null { return $this->assertNullableInt('corrected_invoice_id'); }
+
+    /**
+     * Correction reason getter.
+     */
+    public function getCorrectionReason(): string|null { return $this->assertNullableString('correction_reason'); }
+
+    /**
+     * Correction date getter.
+     */
+    public function getCorrectionDate(): Carbon|null { return $this->assertNullableCarbon('correction_date'); }
 
     /**
      * Company snapshot getter.
@@ -141,6 +162,21 @@ class Invoice extends BaseModel
     public function getPaidAt(): Carbon|null { return $this->assertNullableCarbon('paid_at'); }
 
     /**
+     * Cancellation timestamp getter.
+     */
+    public function getCancelledAt(): Carbon|null { return $this->assertNullableCarbon('cancelled_at'); }
+
+    /**
+     * Cancelling user id getter.
+     */
+    public function getCancelledByUserId(): int|null { return $this->assertNullableInt('cancelled_by_user_id'); }
+
+    /**
+     * Cancellation reason getter.
+     */
+    public function getCancellationReason(): string|null { return $this->assertNullableString('cancellation_reason'); }
+
+    /**
      * PDF path getter.
      */
     public function getPdfPath(): string|null { return $this->assertNullableString('pdf_path'); }
@@ -171,6 +207,21 @@ class Invoice extends BaseModel
     public function creator(): BelongsTo { return $this->belongsTo(User::class, 'created_by'); }
 
     /**
+     * @return BelongsTo<Invoice, $this>
+     */
+    public function correctedInvoice(): BelongsTo { return $this->belongsTo(self::class, 'corrected_invoice_id'); }
+
+    /**
+     * @return HasMany<Invoice, $this>
+     */
+    public function creditNotes(): HasMany { return $this->hasMany(self::class, 'corrected_invoice_id')->orderByDesc('issue_date')->orderByDesc('id'); }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function cancelledByUser(): BelongsTo { return $this->belongsTo(User::class, 'cancelled_by_user_id'); }
+
+    /**
      * @return HasMany<InvoiceItem, $this>
      */
     public function items(): HasMany { return $this->hasMany(InvoiceItem::class)->orderBy('order_index'); }
@@ -187,10 +238,11 @@ class Invoice extends BaseModel
     {
         return [
             'company_id' => 'integer', 'client_id' => 'integer', 'project_id' => 'integer', 'created_by' => 'integer',
-            'issue_date' => 'date', 'tax_date' => 'date', 'due_date' => 'date',
+            'corrected_invoice_id' => 'integer', 'cancelled_by_user_id' => 'integer',
+            'issue_date' => 'date', 'tax_date' => 'date', 'due_date' => 'date', 'correction_date' => 'date',
             'total_without_vat' => 'decimal:2', 'total_vat' => 'decimal:2', 'total_with_vat' => 'decimal:2',
             'company_snapshot' => 'array', 'client_snapshot' => 'array', 'bank_snapshot' => 'array',
-            'issued_at' => 'datetime', 'paid_at' => 'date', 'pdf_generated_at' => 'datetime',
+            'issued_at' => 'datetime', 'paid_at' => 'date', 'cancelled_at' => 'datetime', 'pdf_generated_at' => 'datetime',
         ];
     }
 }

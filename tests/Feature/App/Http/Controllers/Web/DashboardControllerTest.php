@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoicePaymentSourceEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Client;
@@ -39,14 +40,25 @@ use Thinkycz\LaravelCore\Support\Typer;
         'number' => '2609202', 'status' => InvoiceStatusEnum::ISSUED->value, 'total_with_vat' => '200.00',
         'issue_date' => '2026-09-15', 'due_date' => '2026-09-30', 'issued_at' => '2026-09-15 10:00:00',
     ]), Invoice::class);
+    InvoiceFactory::new()->createOne([
+        'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
+        'number' => '2609203', 'document_type' => InvoiceDocumentTypeEnum::CREDIT_NOTE->value,
+        'corrected_invoice_id' => $current->getKey(), 'status' => InvoiceStatusEnum::ISSUED->value,
+        'total_with_vat' => '-20.00', 'issue_date' => '2026-09-16', 'due_date' => null, 'issued_at' => '2026-09-16 10:00:00',
+    ]);
+    InvoiceFactory::new()->createOne([
+        'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
+        'number' => '2609204', 'status' => InvoiceStatusEnum::CANCELLED->value, 'total_with_vat' => '500.00',
+        'issue_date' => '2026-09-17', 'cancelled_at' => '2026-09-18 10:00:00', 'issued_at' => '2026-09-17 10:00:00',
+    ]);
     $service = new InvoicePaymentService();
     $service->record($overdue, $company, $user, '40.00', '2026-09-05', InvoicePaymentSourceEnum::MANUAL, null, null, null);
     $service->record($current, $company, $user, '50.00', '2026-09-16', InvoicePaymentSourceEnum::MANUAL, null, null, null);
 
     $response = $this->be($user, 'users')->get('/dashboard', $this->inertiaHeaders());
     $response->assertOk();
-    $response->assertJsonPath('props.metrics.current_month_issued', '300');
-    $response->assertJsonPath('props.metrics.unpaid', '210.00');
+    $response->assertJsonPath('props.metrics.current_month_issued', '280');
+    $response->assertJsonPath('props.metrics.unpaid', '190.00');
     $response->assertJsonPath('props.metrics.overdue', '60.00');
     $response->assertJsonPath('props.metrics.overdue_count', 1);
     Carbon::setTestNow();

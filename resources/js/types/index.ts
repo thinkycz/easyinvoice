@@ -55,6 +55,7 @@ export interface Project {
 
 export interface InvoiceItem {
     id?: number;
+    corrected_invoice_item_id?: number | null;
     description: string;
     quantity: string;
     unit: string;
@@ -69,6 +70,9 @@ export type InvoicePaymentSource = 'manual' | 'mark_paid';
 export type InvoicePaymentState = 'unpaid' | 'partial' | 'settled' | 'overpaid';
 
 export interface InvoicePaymentSummary {
+    original_amount: string;
+    credited_amount: string;
+    adjusted_amount: string;
     amount_paid: string;
     amount_due: string;
     overpaid_amount: string;
@@ -100,19 +104,36 @@ export interface Invoice {
     variable_symbol: string | null;
     issue_date: string;
     tax_date: string;
-    due_date: string;
+    due_date: string | null;
     currency: 'CZK';
     notes: string | null;
     total_without_vat: string;
     total_vat: string;
     total_with_vat: string;
-    status: 'draft' | 'issued' | 'paid';
+    status: 'draft' | 'issued' | 'paid' | 'cancelled';
+    document_type: 'invoice' | 'credit_note';
+    corrected_invoice_id: number | null;
+    corrected_invoice_number: string | null;
+    correction_reason: string | null;
+    correction_date: string | null;
     issued_at: string | null;
     paid_at: string | null;
+    cancelled_at: string | null;
+    cancellation_reason: string | null;
+    can_cancel: boolean;
     overdue: boolean;
-    payment_summary: InvoicePaymentSummary;
+    payment_summary: InvoicePaymentSummary | null;
     items?: InvoiceItem[];
     payments?: InvoicePayment[];
+    credit_notes?: InvoiceCreditNoteLink[];
+}
+
+export interface InvoiceCreditNoteLink {
+    id: number;
+    number: string | null;
+    status: 'draft' | 'issued';
+    issue_date: string;
+    total_with_vat: string;
 }
 
 export type InvoiceEmailStatus = 'queued' | 'sent' | 'failed';

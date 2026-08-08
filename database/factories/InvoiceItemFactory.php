@@ -21,6 +21,7 @@ class InvoiceItemFactory extends Factory
     {
         return [
             'invoice_id' => InvoiceFactory::new(),
+            'corrected_invoice_item_id' => null,
             'description' => $this->faker->sentence(),
             'quantity' => '1.000',
             'unit' => 'ks',

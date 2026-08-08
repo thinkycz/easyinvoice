@@ -15,10 +15,12 @@ const props = defineProps<{
         status: string | null;
         client_id: number | null;
         settlement: string | null;
+        document_type: string | null;
     };
     clients: { id: number; name: string }[];
     statuses: string[];
     settlement_states: string[];
+    document_types: string[];
 }>();
 const { t } = useI18n();
 const filters = reactive({
@@ -26,6 +28,7 @@ const filters = reactive({
     status: props.filters.status ?? '',
     client_id: props.filters.client_id ?? '',
     settlement: props.filters.settlement ?? '',
+    document_type: props.filters.document_type ?? '',
 });
 const search = () => router.get('/invoices', filters, { preserveState: true });
 const money = (v: string) =>
@@ -33,6 +36,12 @@ const money = (v: string) =>
         style: 'currency',
         currency: 'CZK',
     }).format(Number(v));
+const badgeStatus = (invoice: Invoice) =>
+    invoice.status === 'draft' ||
+    invoice.status === 'cancelled' ||
+    invoice.document_type === 'credit_note'
+        ? invoice.status
+        : (invoice.payment_summary?.state ?? invoice.status);
 </script>
 <template>
     <AppLayout :title="t('invoices.title')"
@@ -46,7 +55,7 @@ const money = (v: string) =>
                     ></template
                 ></PageHeader
             >
-            <form class="grid gap-2 sm:grid-cols-5" @submit.prevent="search">
+            <form class="grid gap-2 sm:grid-cols-6" @submit.prevent="search">
                 <input
                     v-model="filters.search"
                     class="h-10 rounded-xl border border-outline-glass px-3 text-xs"
@@ -62,6 +71,20 @@ const money = (v: string) =>
                         :value="status"
                     >
                         {{ t(`status.${status}`) }}
+                    </option></select
+                ><select
+                    v-model="filters.document_type"
+                    class="rounded-xl border border-outline-glass px-3 text-xs"
+                >
+                    <option value="">
+                        {{ t('corrections.all_document_types') }}
+                    </option>
+                    <option
+                        v-for="documentType in document_types"
+                        :key="documentType"
+                        :value="documentType"
+                    >
+                        {{ t(`corrections.document_type.${documentType}`) }}
                     </option></select
                 ><select
                     v-model="filters.settlement"
@@ -100,23 +123,20 @@ const money = (v: string) =>
                     :key="invoice.id"
                     :href="`/invoices/${invoice.id}`"
                     class="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-outline-glass p-4 text-sm last:border-0 sm:grid-cols-[1fr_1fr_auto_auto]"
-                    ><strong>{{ invoice.number ?? t('invoices.draft') }}</strong
+                    ><strong>
+                        {{ invoice.number ?? t('invoices.draft') }}
+                        <span
+                            v-if="invoice.document_type === 'credit_note'"
+                            class="ml-1 text-xs font-normal text-on-surface-variant"
+                            >{{ t('corrections.credit_note') }}</span
+                        > </strong
                     ><span>{{ invoice.client_name }}</span
                     ><span class="font-semibold">{{
                         money(invoice.total_with_vat)
                     }}</span
-                    ><StatusBadge
-                        :status="
-                            invoice.status === 'draft'
-                                ? invoice.status
-                                : invoice.payment_summary.state
-                        "
-                        >{{
-                            t(
-                                `status.${invoice.status === 'draft' ? invoice.status : invoice.payment_summary.state}`,
-                            )
-                        }}</StatusBadge
-                    ></Link
+                    ><StatusBadge :status="badgeStatus(invoice)">{{
+                        t(`status.${badgeStatus(invoice)}`)
+                    }}</StatusBadge></Link
                 >
             </div>
             <EmptyState v-else :title="t('invoices.empty')" /><Pagination

@@ -8,6 +8,8 @@ Phase 8 adds repeatable manual email delivery for issued and paid invoices, usin
 
 Phase 9 replaces flag-only payment handling with a company-scoped, append-only ledger. It supports partial payments, exact settlement, overpayments, audited reversals, deterministic settlement dates, safe mark-paid/undo shortcuts, remaining-balance dashboard totals, and settlement filters. The implementation is ready for review.
 
+Phase 10 adds credit notes with original-document and original-line lineage, capped negative corrections, adjusted settlement balances, snapshot-based corrective PDFs and emails, plus guarded internal cancellation with immutable audit fields. The implementation is ready for review.
+
 ## Fresh evidence
 
 - `vendor/bin/phpstan analyse --memory-limit=1G --debug`: passed with no errors.
@@ -29,6 +31,10 @@ Phase 9 replaces flag-only payment handling with a company-scoped, append-only l
 - Payment-ledger browser workflow: created and issued an invoice, recorded a 400 CZK partial payment, verified 600 CZK remaining and the Czech remaining-balance email default, settled with the shortcut, added a 50 CZK overpayment, reversed it with an audit reason, reversed settlement back to partial, then settled the exact remainder again.
 - Payment browser regressions: settlement filtering, Assistant, and Settings loaded successfully; browser diagnostics contained no warnings or errors.
 - Final phase 9 `make fix` and `make check`: passed; PHPStan, formatting, dependency audits, type-check, production build, 26 Vitest tests, and 218 Pest tests with 5,557 assertions completed successfully. The only warning is the pre-existing risky no-op index-controller architecture case.
+- Credit/cancellation browser workflow: created a partial credit note against an issued paid invoice, issued it with the next shared monthly number, verified its negative totals and original-document reference, inspected Czech corrective email defaults and attachment name, and verified the original invoice became explicitly overpaid against its adjusted total.
+- Cancellation browser workflow: issued an eligible standard invoice, cancelled it with a required reason, verified its audit data and retained PDF, and confirmed payment and email actions disappeared. Credit-note filtering, Assistant, and Settings also loaded without browser console warnings or errors.
+- Local MySQL migration: `2026_08_08_093732_add_corrections_and_cancellation_to_invoices` ran successfully.
+- Final phase 10 `make fix` and `make check`: passed; PHPStan, formatting, dependency audits, type-check, production build, 27 Vitest tests, and 233 Pest tests with 6,003 assertions completed successfully. The only warning is the pre-existing risky no-op index-controller architecture case.
 
 ## Covered invariants
 
@@ -52,7 +58,12 @@ Phase 9 replaces flag-only payment handling with a company-scoped, append-only l
 - Email recipient defaults come from the client snapshot while Reply-To uses the current company address at send time.
 - Queued mail uses the configured application sender, three bounded attempts, and the immutable snapshot-based PDF.
 - Cross-company invoice identifiers remain hidden and transport errors are not exposed in stored user-facing failure text.
+- Credit notes retain immutable links to the corrected invoice and source lines, use the shared invoice sequence, and cannot exceed the remaining net, VAT, or gross value of any source line.
+- Corrective values are entered positively but persisted and rendered as negative differences; issued correction snapshots remain independent of later company or client changes.
+- Original-invoice settlement uses issued credit notes to derive adjusted total, remaining balance, and overpayment without mutating the original PDF or payment ledger.
+- Internal cancellation is limited to eligible standard invoices with no active payment, issued correction, or accepted/queued email; it preserves numbering and artifacts while recording actor, time, and reason.
+- Cancelled invoices are excluded from revenue, unpaid, and overdue metrics and cannot be paid, emailed, corrected, or regenerated if no PDF artifact exists.
 
 ## Remaining scope
 
-Payment editing/deletion, refunds, receipts, attachments, payment emails, and bank matching remain deferred. The next slice is credit notes and cancellation; proformas and advance invoices follow after the corrective-document model is stable. CC/BCC, contacts, reusable templates, automatic sends, reminders, provider webhooks, bounce tracking, and public invoice links also remain deferred.
+Payment editing/deletion, refunds, receipts, attachments, payment emails, and bank matching remain deferred. Proformas and advance invoices are now the next dependency slice. CC/BCC, contacts, reusable templates, automatic sends, reminders, provider webhooks, bounce tracking, public invoice links, and jurisdiction-specific production review of corrective-document copy remain deferred.

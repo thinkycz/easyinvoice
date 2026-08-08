@@ -9,6 +9,7 @@ use App\Enums\InvoiceStatusEnum;
 use App\Http\Controllers\Web\Concerns\ResolvesInvoicingScopeTrait;
 use App\Http\Controllers\Web\Concerns\ValidatesWebRequests;
 use App\Http\Validation\InvoiceEmailValidity;
+use App\Models\Invoice;
 use App\Models\InvoiceEmailDelivery;
 use App\Models\User;
 use App\Notifications\InvoiceEmailNotification;
@@ -32,9 +33,6 @@ class InvoiceEmailController
     public function store(Request $request): RedirectResponse
     {
         $invoice = $this->scopedInvoice();
-        if (!\in_array($invoice->getStatus(), [InvoiceStatusEnum::ISSUED, InvoiceStatusEnum::PAID], true)) {
-            throw new ConflictHttpException('Only issued or paid invoices may be emailed.');
-        }
 
         $validity = Resolver::resolve(InvoiceEmailValidity::class);
         $validated = $this->validateRequest($request, [
@@ -44,9 +42,13 @@ class InvoiceEmailController
         ]);
         $company = $this->activeCompany();
         $delivery = DB::transaction(static function () use ($company, $invoice, $validated): InvoiceEmailDelivery {
+            $lockedInvoice = Invoice::query()->where('company_id', $company->getKey())->whereKey($invoice->getKey())->lockForUpdate()->firstOrFail();
+            if (!\in_array($lockedInvoice->getStatus(), [InvoiceStatusEnum::ISSUED, InvoiceStatusEnum::PAID], true)) {
+                throw new ConflictHttpException('Only issued or paid invoices may be emailed.');
+            }
             $delivery = InvoiceEmailDelivery::query()->create([
                 'company_id' => $company->getKey(),
-                'invoice_id' => $invoice->getKey(),
+                'invoice_id' => $lockedInvoice->getKey(),
                 'sent_by_user_id' => User::mustAuth()->getKey(),
                 'recipient' => $validated->assertString('recipient'),
                 'reply_to' => $company->getEmail(),

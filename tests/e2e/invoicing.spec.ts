@@ -132,4 +132,20 @@ test('company to invoice payment-ledger workflow', async ({ page }) => {
     await expect(
         page.getByRole('button', { name: 'Send invoice' }).first(),
     ).toBeVisible();
+
+    await page.getByRole('link', { name: 'Create credit note' }).click();
+    await expect(
+        page.getByRole('heading', { name: 'New credit note' }),
+    ).toBeVisible();
+    await page.getByLabel('Reason').fill('Scope reduction agreed with client');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.waitForURL(/\/invoices\/\d+$/);
+    await page.getByRole('button', { name: 'Issue invoice' }).click();
+    await expect(page.getByText('Credit note', { exact: true })).toBeVisible();
+    await expect(
+        page.getByText('Scope reduction agreed with client'),
+    ).toBeVisible();
+    await expect(
+        page.getByRole('button', { name: 'Send invoice' }).first(),
+    ).toBeVisible();
 });

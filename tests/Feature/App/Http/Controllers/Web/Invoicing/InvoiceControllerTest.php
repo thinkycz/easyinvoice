@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoicePaymentSourceEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Client;
@@ -32,14 +33,24 @@ use Thinkycz\LaravelCore\Support\Typer;
     ]), Invoice::class);
     $service = new InvoicePaymentService();
     $service->record($partial, $company, $user, '25.00', '2026-09-05', InvoicePaymentSourceEnum::MANUAL, null, null, null);
+    InvoiceFactory::new()->createOne([
+        'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
+        'number' => '2609103', 'document_type' => InvoiceDocumentTypeEnum::CREDIT_NOTE->value,
+        'corrected_invoice_id' => $partial->getKey(), 'status' => InvoiceStatusEnum::ISSUED->value,
+        'total_with_vat' => '-20.00', 'due_date' => null, 'issued_at' => '2026-09-03 10:00:00',
+    ]);
 
     $response = $this->be($user, 'users')->get('/invoices?settlement=partial', $this->inertiaHeaders());
     $response->assertOk();
     $response->assertJsonPath('props.filters.settlement', 'partial');
     $response->assertJsonCount(1, 'props.invoices.data');
     $response->assertJsonPath('props.invoices.data.0.id', $partial->getKey());
-    $response->assertJsonPath('props.invoices.data.0.payment_summary.amount_due', '75.00');
+    $response->assertJsonPath('props.invoices.data.0.payment_summary.amount_due', '55.00');
     \expect($unpaid->getKey())->not->toBe($partial->getKey());
+
+    $credits = $this->be($user, 'users')->get('/invoices?document_type=credit_note', $this->inertiaHeaders());
+    $credits->assertOk()->assertJsonCount(1, 'props.invoices.data');
+    $credits->assertJsonPath('props.invoices.data.0.document_type', InvoiceDocumentTypeEnum::CREDIT_NOTE->value);
 });
 
 \test('invoice completes draft issue pdf paid and reversal lifecycle', function (): void {

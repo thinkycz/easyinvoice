@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\InvoiceDocumentTypeEnum;
+use App\Enums\InvoiceStatusEnum;
 use App\Models\Client;
 use App\Models\Company;
 use App\Models\Invoice;
@@ -66,25 +68,46 @@ class InvoicingDataService
     {
         $client = Typer::assertInstance($invoice->client()->firstOrFail(), Client::class);
         $project = $invoice->getProjectId() === null ? null : Typer::assertInstance($invoice->project()->first(), Project::class);
+        $paymentSummary = $invoice->getDocumentType() === InvoiceDocumentTypeEnum::INVOICE &&
+            \in_array($invoice->getStatus(), [InvoiceStatusEnum::ISSUED, InvoiceStatusEnum::PAID], true)
+            ? Resolver::resolve(InvoicePaymentService::class)->summary($invoice)
+            : null;
+        $correctedInvoice = $invoice->getCorrectedInvoiceId() === null ? null : Typer::assertInstance($invoice->correctedInvoice()->first(), Invoice::class);
+        $dueDate = $invoice->getDueDate();
         $data = [
             'id' => $invoice->getKey(), 'client_id' => $invoice->getClientId(), 'client_name' => $client->getName(),
             'project_id' => $invoice->getProjectId(), 'project_name' => $project?->getName(), 'number' => $invoice->getNumber(),
             'variable_symbol' => $invoice->getVariableSymbol(), 'issue_date' => $invoice->getIssueDate()->toDateString(),
-            'tax_date' => $invoice->getTaxDate()->toDateString(), 'due_date' => $invoice->getDueDate()->toDateString(),
+            'tax_date' => $invoice->getTaxDate()->toDateString(), 'due_date' => $dueDate?->toDateString(),
             'currency' => $invoice->getCurrency(), 'notes' => $invoice->getNotes(), 'total_without_vat' => $invoice->getTotalWithoutVat(),
             'total_vat' => $invoice->getTotalVat(), 'total_with_vat' => $invoice->getTotalWithVat(), 'status' => $invoice->getStatus()->value,
+            'document_type' => $invoice->getDocumentType()->value,
+            'corrected_invoice_id' => $invoice->getCorrectedInvoiceId(), 'corrected_invoice_number' => $correctedInvoice?->getNumber(),
+            'correction_reason' => $invoice->getCorrectionReason(), 'correction_date' => $invoice->getCorrectionDate()?->toDateString(),
             'issued_at' => $invoice->getIssuedAt()?->toJSON(), 'paid_at' => $invoice->getPaidAt()?->toDateString(),
-            'overdue' => $invoice->getStatus()->value === 'issued' && $invoice->getDueDate()->lt(Carbon::today()),
-            'payment_summary' => Resolver::resolve(InvoicePaymentService::class)->summary($invoice),
+            'cancelled_at' => $invoice->getCancelledAt()?->toJSON(), 'cancellation_reason' => $invoice->getCancellationReason(),
+            'can_cancel' => Resolver::resolve(InvoiceCancellationService::class)->canCancel($invoice),
+            'overdue' => $invoice->getStatus() === InvoiceStatusEnum::ISSUED && $dueDate?->lt(Carbon::today()) === true &&
+                $paymentSummary !== null && $paymentSummary['amount_due'] !== '0.00',
+            'payment_summary' => $paymentSummary,
         ];
 
         if ($withItems) {
             $data['items'] = $invoice->items()->get()->map(static fn(InvoiceItem $item): array => [
-                'id' => $item->getKey(), 'description' => $item->getDescription(), 'quantity' => $item->getQuantity(), 'unit' => $item->getUnit(),
+                'id' => $item->getKey(), 'corrected_invoice_item_id' => $item->getCorrectedInvoiceItemId(),
+                'description' => $item->getDescription(), 'quantity' => $item->getQuantity(), 'unit' => $item->getUnit(),
                 'unit_price_without_vat' => $item->getUnitPriceWithoutVat(), 'vat_rate' => $item->getVatRateSnapshot(),
                 'total_without_vat' => $item->getTotalWithoutVat(), 'total_vat' => $item->getTotalVat(), 'total_with_vat' => $item->getTotalWithVat(),
             ])->all();
-            $data['payments'] = Resolver::resolve(InvoicePaymentService::class)->history($invoice);
+            $data['payments'] = $invoice->getDocumentType() === InvoiceDocumentTypeEnum::INVOICE
+                ? Resolver::resolve(InvoicePaymentService::class)->history($invoice)
+                : [];
+            $data['credit_notes'] = $invoice->getDocumentType() === InvoiceDocumentTypeEnum::INVOICE
+                ? $invoice->creditNotes()->get()->map(static fn(Invoice $credit): array => [
+                    'id' => $credit->getKey(), 'number' => $credit->getNumber(), 'status' => $credit->getStatus()->value,
+                    'issue_date' => $credit->getIssueDate()->toDateString(), 'total_with_vat' => $credit->getTotalWithVat(),
+                ])->all()
+                : [];
         }
 
         return $data;

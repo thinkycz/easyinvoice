@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Invoicing;
 
+use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoicePaymentStateEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Enums\VatRateEnum;
@@ -47,26 +48,31 @@ class InvoiceController
         $status = Typer::mustParseNullableString($request->query('status'));
         $clientId = Typer::parseNullableInt($request->query('client_id'));
         $settlement = Typer::mustParseNullableString($request->query('settlement'));
+        $documentType = Typer::mustParseNullableString($request->query('document_type'));
         $query = Invoice::query()->where('company_id', $this->activeCompany()->getKey())->latest('issue_date');
         if ($search !== null && $search !== '') { Invoice::scopeSearch($query, $search); }
         if ($status !== null && $status !== '') { $query->where('status', $status); }
         if ($clientId !== null) { $query->where('client_id', $clientId); }
+        if ($documentType !== null && \in_array($documentType, InvoiceDocumentTypeEnum::values(), true)) { $query->where('document_type', $documentType); }
         if ($settlement !== null && \in_array($settlement, InvoicePaymentStateEnum::values(), true)) {
             $paid = '(SELECT COALESCE(SUM(invoice_payments.amount), 0) FROM invoice_payments WHERE invoice_payments.invoice_id = invoices.id AND invoice_payments.company_id = invoices.company_id AND invoice_payments.reversed_at IS NULL)';
+            $credited = '(SELECT COALESCE(-SUM(credit_notes.total_with_vat), 0) FROM invoices AS credit_notes WHERE credit_notes.corrected_invoice_id = invoices.id AND credit_notes.company_id = invoices.company_id AND credit_notes.document_type = \'credit_note\' AND credit_notes.status = \'issued\')';
+            $adjusted = '(CASE WHEN invoices.total_with_vat - ' . $credited . ' > 0 THEN invoices.total_with_vat - ' . $credited . ' ELSE 0 END)';
+            $query->where('document_type', InvoiceDocumentTypeEnum::INVOICE->value);
             $query->whereIn('status', [InvoiceStatusEnum::ISSUED->value, InvoiceStatusEnum::PAID->value]);
             match (InvoicePaymentStateEnum::from($settlement)) {
-                InvoicePaymentStateEnum::UNPAID => $query->whereRaw($paid . ' = 0'),
-                InvoicePaymentStateEnum::PARTIAL => $query->whereRaw($paid . ' > 0 AND ' . $paid . ' < invoices.total_with_vat'),
-                InvoicePaymentStateEnum::SETTLED => $query->whereRaw($paid . ' = invoices.total_with_vat'),
-                InvoicePaymentStateEnum::OVERPAID => $query->whereRaw($paid . ' > invoices.total_with_vat'),
+                InvoicePaymentStateEnum::UNPAID => $query->whereRaw($paid . ' = 0 AND ' . $adjusted . ' > 0'),
+                InvoicePaymentStateEnum::PARTIAL => $query->whereRaw($paid . ' > 0 AND ' . $paid . ' < ' . $adjusted),
+                InvoicePaymentStateEnum::SETTLED => $query->whereRaw($paid . ' = ' . $adjusted),
+                InvoicePaymentStateEnum::OVERPAID => $query->whereRaw($paid . ' > ' . $adjusted),
             };
         }
         $paginator = $query->paginate(20)->withQueryString();
         $paginator->through(fn(Invoice $invoice): array => Resolver::resolve(InvoicingDataService::class)->invoice($invoice));
 
         return Inertia::render('invoices/Index', [
-            'invoices' => $paginator, 'filters' => ['search' => $search, 'status' => $status, 'client_id' => $clientId, 'settlement' => $settlement],
-            'clients' => $this->clientOptions(), 'statuses' => InvoiceStatusEnum::values(), 'settlement_states' => InvoicePaymentStateEnum::values(),
+            'invoices' => $paginator, 'filters' => ['search' => $search, 'status' => $status, 'client_id' => $clientId, 'settlement' => $settlement, 'document_type' => $documentType],
+            'clients' => $this->clientOptions(), 'statuses' => InvoiceStatusEnum::values(), 'document_types' => InvoiceDocumentTypeEnum::values(), 'settlement_states' => InvoicePaymentStateEnum::values(),
         ]);
     }
 
@@ -118,7 +124,7 @@ class InvoiceController
 
         return Inertia::render('invoices/Show', [
             'invoice' => Resolver::resolve(InvoicingDataService::class)->invoice($invoice, true),
-            'email_defaults' => $invoice->getStatus() === InvoiceStatusEnum::DRAFT ? null : $emailService->defaults($invoice),
+            'email_defaults' => \in_array($invoice->getStatus(), [InvoiceStatusEnum::ISSUED, InvoiceStatusEnum::PAID], true) ? $emailService->defaults($invoice) : null,
             'email_deliveries' => $invoice->getStatus() === InvoiceStatusEnum::DRAFT ? [] : $emailService->deliveries($invoice),
         ]);
     }
@@ -129,7 +135,7 @@ class InvoiceController
     public function edit(): InertiaResponse
     {
         $invoice = $this->scopedInvoice();
-        if ($invoice->getStatus() !== InvoiceStatusEnum::DRAFT) { throw new ConflictHttpException('Only draft invoices may be edited.'); }
+        if ($invoice->getDocumentType() !== InvoiceDocumentTypeEnum::INVOICE || $invoice->getStatus() !== InvoiceStatusEnum::DRAFT) { throw new ConflictHttpException('Only draft invoices may be edited.'); }
 
         return Inertia::render('invoices/Form', [
             'invoice' => Resolver::resolve(InvoicingDataService::class)->invoice($invoice, true), 'clients' => $this->clientOptions(),
@@ -167,7 +173,7 @@ class InvoiceController
     public function destroy(): RedirectResponse
     {
         $invoice = $this->scopedInvoice();
-        if ($invoice->getStatus() !== InvoiceStatusEnum::DRAFT) { throw new ConflictHttpException('Only draft invoices may be deleted.'); }
+        if ($invoice->getDocumentType() !== InvoiceDocumentTypeEnum::INVOICE || $invoice->getStatus() !== InvoiceStatusEnum::DRAFT) { throw new ConflictHttpException('Only draft invoices may be deleted.'); }
         DB::transaction(static function () use ($invoice): void { $invoice->items()->delete();
             $invoice->delete(); });
         Inertia::flash('success', \__('Invoice draft deleted.'));
@@ -230,7 +236,7 @@ class InvoiceController
 
         return Resolver::resolveResponseFactory()->make($contents, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="invoice-' . $invoice->getNumber() . '.pdf"',
+            'Content-Disposition' => 'attachment; filename="' . ($invoice->getDocumentType() === InvoiceDocumentTypeEnum::CREDIT_NOTE ? 'credit-note-' : 'invoice-') . $invoice->getNumber() . '.pdf"',
         ]);
     }
 

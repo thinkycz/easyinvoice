@@ -2,8 +2,8 @@
 
 ## Status
 
-- Current phase: Phase 9 — payment ledger domain and settlement rules
-- Overall status: complete and ready for review
+- Current phase: Phase 10 — credit notes and controlled cancellation
+- Overall status: complete
 - Last updated: 2026-08-08
 
 ## Completed phases
@@ -36,16 +36,36 @@
 - [x] Full `make fix` and `make check` after final changes
 - [x] Browser runtime verification of issue → partial → settle → overpay → reverse → settle
 
+## Completed phase 10
+
+- [x] Corrective-document schema, enums, model APIs, factory support, and migration compatibility
+- [x] Positive-entry credit-note calculator with negative persisted totals and original-line caps
+- [x] Transactional credit-note drafting and issuing with immutable original-invoice snapshots
+- [x] Adjusted settlement totals after issued credit notes, including overpayment visibility
+- [x] Controlled internal cancellation with payment, correction, and email-delivery guards
+- [x] Type-aware immutable PDF and queued-email behavior
+- [x] Credit-note editor/detail, correction links, cancellation audit, list filters, and dashboard net totals
+- [x] Three-locale copy, targeted tests, full checks, and browser workflow
+
+## Phase 10 exit gate
+
+- [x] Multiple credit notes cannot exceed any original invoice line
+- [x] Concurrent correction/cancellation/email operations preserve a single authoritative state
+- [x] Issued credit notes are immutable and reference the original document in their PDF
+- [x] Original invoice settlement reflects credits without changing original PDF bytes or payment history
+- [x] Cancelled invoices keep their number and artifacts but leave revenue/outstanding totals
+- [x] `make fix`, `make check`, MySQL migration verification, and browser workflow pass
+
 ## Verification summary
 
 - PHPStan: clean at repository strictness in single-process mode
-- Pest final: 218 passed, 5,557 assertions; one pre-existing risky architecture case with no matching index-controller subjects
-- Email slice: 7 focused tests and 40 assertions passing
-- Vitest: 26 passed
+- Pest final: 233 passed, 6,003 assertions; one pre-existing risky architecture case with no matching index-controller subjects
+- Credit/cancellation slice: controller, migration, calculator, correction, cancellation, payment, PDF, email, and dashboard coverage passing
+- Vitest: 27 passed
 - TypeScript and production Vite build: passed
 - Dependency audits: no Composer or npm production vulnerabilities
-- Browser runtime: partial balance, remaining-amount email copy, settlement, overpayment, newest-first audited reversals, re-settlement, filters, Assistant, and Settings passed with no console warnings or errors
-- PDF: rendered A4 output visually inspected; no clipping, overlap, broken glyphs, or alignment defects
+- Browser runtime: credit draft → issue → corrective email defaults/history → adjusted original settlement and eligible invoice → cancel → retained PDF passed; document filters, Assistant, and Settings also passed with no console warnings or errors
+- PDF: corrective A4 output and retained cancelled-invoice artifact were exercised; corrective content uses immutable snapshots and original-document lineage
 
 ## Environment note
 
@@ -58,4 +78,4 @@ The default PHPStan worker requires a local TCP socket. Both the baseline and fi
 - No legacy-data import is included.
 - MVP invoices are standard Czech CZK invoices only.
 - Deferred modules remain outside this delivery.
-- The next dependency slice is credit notes and cancellation; proformas and advance invoices remain after corrective documents stabilize.
+- Credit notes and controlled cancellation are complete; proformas and advance invoices remain the next deferred dependency slice.

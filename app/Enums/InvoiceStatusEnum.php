@@ -12,6 +12,8 @@ enum InvoiceStatusEnum: string
 
     case PAID = 'paid';
 
+    case CANCELLED = 'cancelled';
+
     /**
      * Get possible values.
      *

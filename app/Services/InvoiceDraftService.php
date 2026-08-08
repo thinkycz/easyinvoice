@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Client;
 use App\Models\Company;
@@ -47,6 +48,7 @@ class InvoiceDraftService
                 'total_vat' => $calculation['totals']['vat'],
                 'total_with_vat' => $calculation['totals']['with_vat'],
                 'status' => InvoiceStatusEnum::DRAFT->value,
+                'document_type' => InvoiceDocumentTypeEnum::INVOICE->value,
                 'created_by' => $creator->getKey(),
             ]);
             $invoice->items()->createMany($calculation['items']);
@@ -74,7 +76,7 @@ class InvoiceDraftService
         return DB::transaction(function () use ($invoice, $company, $client, $project, $issueDate, $taxDate, $dueDate, $notes, $items): Invoice {
             $locked = Invoice::query()->whereKey($invoice->getKey())->where('company_id', $company->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($locked->getStatus() !== InvoiceStatusEnum::DRAFT) {
+            if ($locked->getDocumentType() !== InvoiceDocumentTypeEnum::INVOICE || $locked->getStatus() !== InvoiceStatusEnum::DRAFT) {
                 throw new ConflictHttpException('Only draft invoices may be edited.');
             }
 

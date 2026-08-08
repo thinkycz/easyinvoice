@@ -239,6 +239,30 @@
         "empty_description": "Keď bude faktúra pripravená, odošlite ju klientovi.",
         "sent_by": "Spustil"
     },
+    "corrections": {
+        "credit_note": "Opravný doklad",
+        "credit_note_draft": "Koncept opravného dokladu",
+        "new_credit_note": "Nový opravný doklad",
+        "edit_credit_note": "Upraviť opravný doklad",
+        "create_credit_note": "Vytvoriť opravný doklad",
+        "corrects_invoice": "Opravuje faktúru",
+        "correction_date": "Dátum opravy",
+        "reason": "Dôvod",
+        "items": "Opravované položky",
+        "positive_entry_hint": "Zadajte kladné hodnoty opravy. Vystavený doklad uloží a zobrazí záporné rozdiely.",
+        "credited": "Opravené",
+        "adjusted_total": "Suma po opravách",
+        "linked_credit_notes": "Prepojené opravné doklady",
+        "cancel_invoice": "Interne stornovať",
+        "cancelled_invoice": "Interne stornovaná faktúra",
+        "cancel_description": "Interne možno stornovať iba neuhradenú faktúru, ktorá nebola odoslaná ani opravená. Jej číslo a záznamy zostanú zachované.",
+        "confirm_cancel": "Potvrdiť storno",
+        "all_document_types": "Všetky typy dokladov",
+        "document_type": {
+            "invoice": "Faktúra",
+            "credit_note": "Opravný doklad"
+        }
+    },
     "status": {
         "draft": "Koncept",
         "issued": "Vystavená",
@@ -253,7 +277,8 @@
         "partial": "Čiastočne uhradená",
         "settled": "Uhradená",
         "overpaid": "Preplatená",
-        "reversed": "Stornovaná"
+        "reversed": "Stornovaná",
+        "cancelled": "Stornovaná"
     },
     "errors": {
         "failed_response": "Nepodarilo sa vygenerovať odpoveď. Skúste to prosím znova."

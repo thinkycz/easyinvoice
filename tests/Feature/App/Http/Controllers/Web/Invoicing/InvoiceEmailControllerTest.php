@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoiceEmailStatusEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Client;
@@ -10,6 +11,8 @@ use App\Models\Invoice;
 use App\Models\InvoiceEmailDelivery;
 use App\Models\User;
 use App\Notifications\InvoiceEmailNotification;
+use App\Services\InvoiceCancellationService;
+use App\Services\InvoiceEmailService;
 use Database\Factories\ClientFactory;
 use Database\Factories\CompanyFactory;
 use Database\Factories\InvoiceEmailDeliveryFactory;
@@ -93,6 +96,55 @@ use Thinkycz\LaravelCore\Support\Typer;
 
     $this->assertDatabaseCount('invoice_email_deliveries', 0);
     Notification::assertNothingSent();
+});
+
+\test('cancelled invoices cannot be emailed', function (): void {
+    Notification::fake();
+    $user = Typer::assertInstance(UserFactory::new()->createOne(), User::class);
+    $company = Typer::assertInstance(CompanyFactory::new()->createOne(), Company::class);
+    $company->users()->attach($user->getKey());
+    $user->forceFill(['active_company_id' => $company->getKey()])->save();
+    $client = Typer::assertInstance(ClientFactory::new()->createOne(['company_id' => $company->getKey()]), Client::class);
+    $invoice = Typer::assertInstance(InvoiceFactory::new()->createOne([
+        'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
+        'number' => '2608012', 'status' => InvoiceStatusEnum::ISSUED->value, 'issued_at' => '2026-08-08 10:00:00',
+    ]), Invoice::class);
+    (new InvoiceCancellationService())->cancel($invoice, $company, $user, 'Wrong client');
+
+    $this->be($user, 'users')->post('/invoices/' . $invoice->getKey() . '/emails', [
+        'recipient' => 'client@example.test', 'subject' => 'Invoice', 'body' => 'Message',
+    ])->assertConflict();
+    Notification::assertNothingSent();
+});
+
+\test('credit note email defaults and attachment identify the corrective document', function (): void {
+    Storage::fake('private');
+    $user = Typer::assertInstance(UserFactory::new()->createOne(), User::class);
+    $company = Typer::assertInstance(CompanyFactory::new()->createOne(), Company::class);
+    $client = Typer::assertInstance(ClientFactory::new()->createOne(['company_id' => $company->getKey()]), Client::class);
+    $original = Typer::assertInstance(InvoiceFactory::new()->createOne([
+        'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
+        'number' => '2608013', 'status' => InvoiceStatusEnum::ISSUED->value, 'issued_at' => '2026-08-08 10:00:00',
+    ]), Invoice::class);
+    $credit = Typer::assertInstance(InvoiceFactory::new()->createOne([
+        'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
+        'number' => '2608014', 'document_type' => InvoiceDocumentTypeEnum::CREDIT_NOTE->value,
+        'corrected_invoice_id' => $original->getKey(), 'correction_reason' => 'Discount', 'correction_date' => '2026-08-09',
+        'due_date' => null, 'status' => InvoiceStatusEnum::ISSUED->value, 'total_with_vat' => '-121.00',
+        'company_snapshot' => ['legal_name' => 'Issuer', 'is_vat_payer' => true],
+        'client_snapshot' => ['name' => 'Client', 'email' => 'client@example.test'],
+        'bank_snapshot' => [], 'issued_at' => '2026-08-09 10:00:00',
+    ]), Invoice::class);
+    $defaults = (new InvoiceEmailService())->defaults($credit);
+    $delivery = Typer::assertInstance(InvoiceEmailDeliveryFactory::new()->createOne([
+        'company_id' => $company->getKey(), 'invoice_id' => $credit->getKey(), 'sent_by_user_id' => $user->getKey(),
+    ]), InvoiceEmailDelivery::class);
+    $mail = (new InvoiceEmailNotification($delivery->getKey()))->toMail(new AnonymousNotifiable());
+
+    \expect($defaults['subject'])->toBe('Opravný doklad 2608014 – Issuer')
+        ->and($defaults['body'])->toContain('2608013')
+        ->and($mail->rawAttachments[0]['name'])->toBe('credit-note-2608014.pdf')
+        ->and($mail->rawAttachments[0]['data'])->toStartWith('%PDF-');
 });
 
 \test('invoice email requires one valid recipient subject and message', function (): void {

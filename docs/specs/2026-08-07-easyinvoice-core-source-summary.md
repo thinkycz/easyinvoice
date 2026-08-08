@@ -22,10 +22,12 @@
 - The new app design system owns page styling. Legacy UI/CSS is reference-only.
 - `Company`, `Client`, `Project`, and `Invoice` are the canonical domain terms.
 - UI translations remain synchronized across Czech, English, and Slovak; MVP PDFs are Czech-only.
+- Credit notes are separate numbered corrective documents linked to the original invoice and corrected lines; internal cancellation is an audited operational state, not a substitute for a corrective tax document.
+- Issued credit notes reduce the original invoice's settlement basis without rewriting its immutable PDF or payment history.
 
 ## Deferred
 
-Legacy import, multiple-company UI, membership roles, custom numbering, ARES/VIES, foreign currencies and tax modes, advanced invoice types/payments, email, banking, recurring billing, purchases, tax/reporting, CRM, documents, and auxiliary modules.
+Legacy import, multiple-company UI, membership roles, custom numbering, ARES/VIES, foreign currencies and tax modes, proformas and advance invoices, banking, recurring billing, purchases, tax/reporting, CRM, documents, and auxiliary modules.
 
 ## Tooling Gap
 

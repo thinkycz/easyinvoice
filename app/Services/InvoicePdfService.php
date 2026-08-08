@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\FilesystemDiskEnum;
+use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
@@ -23,10 +24,6 @@ class InvoicePdfService
      */
     public function generate(Invoice $invoice): string
     {
-        if (!\in_array($invoice->getStatus(), [InvoiceStatusEnum::ISSUED, InvoiceStatusEnum::PAID], true)) {
-            throw new ConflictHttpException('Only issued invoices have a PDF.');
-        }
-
         $disk = Typer::assertInstance(
             Resolver::resolveFilesystemManager()->disk(FilesystemDiskEnum::Private->value),
             FilesystemAdapter::class,
@@ -35,6 +32,10 @@ class InvoicePdfService
 
         if ($existing !== null && $disk->exists($existing)) {
             return $existing;
+        }
+
+        if (!\in_array($invoice->getStatus(), [InvoiceStatusEnum::ISSUED, InvoiceStatusEnum::PAID], true)) {
+            throw new ConflictHttpException('Only issued invoices have a PDF.');
         }
 
         $tempDir = Resolver::resolveApp()->storagePath('framework/cache/mpdf');
@@ -50,10 +51,12 @@ class InvoicePdfService
             'company' => $invoice->getCompanySnapshot(),
             'client' => $invoice->getClientSnapshot(),
             'bank' => $invoice->getBankSnapshot(),
+            'original' => $invoice->getCorrectedInvoiceId() === null ? null : $invoice->correctedInvoice()->firstOrFail(),
         ])->render();
         $mpdf = new Mpdf(['tempDir' => $tempDir, 'format' => 'A4', 'margin_left' => 14, 'margin_right' => 14, 'margin_top' => 14, 'margin_bottom' => 14]);
         $mpdf->WriteHTML($html);
-        $path = 'invoices/' . $invoice->getCompanyId() . '/' . $invoice->getIssueDate()->format('Y/m') . '/invoice-' . $invoice->getNumber() . '.pdf';
+        $prefix = $invoice->getDocumentType() === InvoiceDocumentTypeEnum::CREDIT_NOTE ? 'credit-note-' : 'invoice-';
+        $path = 'invoices/' . $invoice->getCompanyId() . '/' . $invoice->getIssueDate()->format('Y/m') . '/' . $prefix . $invoice->getNumber() . '.pdf';
         $disk->put($path, Typer::assertString($mpdf->Output('', Destination::STRING_RETURN)));
         $invoice->update(['pdf_path' => $path, 'pdf_generated_at' => Carbon::now()]);
 
