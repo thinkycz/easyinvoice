@@ -6,6 +6,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Thinkycz\LaravelCore\Models\BaseModel;
 
 class InvoiceAdvanceTaxDocument extends BaseModel
@@ -72,6 +73,11 @@ class InvoiceAdvanceTaxDocument extends BaseModel
      * @return BelongsTo<Invoice, $this>
      */
     public function correctionDocument(): BelongsTo { return $this->belongsTo(Invoice::class, 'correction_document_id'); }
+
+    /**
+     * @return HasMany<InvoiceAdvanceTaxCorrection, $this>
+     */
+    public function corrections(): HasMany { return $this->hasMany(InvoiceAdvanceTaxCorrection::class); }
 
     /**
      * @return array<string, string>

@@ -66,6 +66,15 @@
 - Queue snapshot-based Czech PDF delivery after commit and surface missing recipients, terminal failures, uncovered historical payments, and VAT-status mismatches in a company-scoped compliance queue.
 - Keep historical generation explicit, block already-issued final invoices for manual review, and leave non-VAT proforma payments outside the compliance queue.
 
+## Phase 13: Advance refunds and audited VAT corrections
+
+- Status: implemented and verified on 2026-08-08.
+- Record completed partial and full refunds against unallocated proforma payments while preserving the original payment audit trail.
+- Derive commercial settlement, conversion, cancellation, and final allocation from gross receipts less active refunds.
+- Issue immutable negative VAT corrections for VAT-payer refunds and exact positive corrections when an erroneous refund record is reversed.
+- Normalize advance-correction lineage so one original tax document can retain payment-reversal and multiple refund-related corrections.
+- Keep issued-final refunds, standard-invoice overpayment refunds, manual VAT adjustments, and bank execution deferred.
+
 ## Implementation Constraints
 
 - Use core scaffolding commands after dependencies are installed, then adapt generated code to the Inertia web conventions.

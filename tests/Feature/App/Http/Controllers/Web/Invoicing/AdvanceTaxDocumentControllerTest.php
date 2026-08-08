@@ -8,12 +8,15 @@ use App\Models\Client;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
+use App\Models\InvoicePaymentRefund;
 use App\Models\User;
+use App\Services\AdvanceTaxDocumentService;
 use Database\Factories\ClientFactory;
 use Database\Factories\CompanyFactory;
 use Database\Factories\InvoiceFactory;
 use Database\Factories\InvoiceItemFactory;
 use Database\Factories\InvoicePaymentFactory;
+use Database\Factories\InvoicePaymentRefundFactory;
 use Database\Factories\UserFactory;
 use Illuminate\Support\Facades\Notification;
 use Thinkycz\LaravelCore\Support\Typer;
@@ -109,4 +112,20 @@ function advanceTaxControllerFixture(bool $reversed = false): array
         '/proformas/' . $otherProforma->getKey() . '/payments/' . $otherPayment->getKey() . '/advance-tax-document',
     )->assertNotFound();
     $this->assertDatabaseCount('invoice_advance_tax_documents', 0);
+});
+
+\test('compliance page exposes historical refunds with incomplete correction lineage', function (): void {
+    Notification::fake();
+    [$user, $company, $proforma, $payment] = \advanceTaxControllerFixture();
+    (new AdvanceTaxDocumentService())->issueForPayment($proforma, $payment, $company, $user);
+    $refund = Typer::assertInstance(InvoicePaymentRefundFactory::new()->createOne([
+        'company_id' => $company->getKey(), 'invoice_id' => $proforma->getKey(),
+        'invoice_payment_id' => $payment->getKey(), 'recorded_by_user_id' => $user->getKey(),
+        'amount' => '10.00', 'refunded_on' => '2026-08-05',
+    ]), InvoicePaymentRefund::class);
+
+    $response = $this->be($user, 'users')->get('/advance-tax-documents', $this->inertiaHeaders());
+
+    $response->assertJsonPath('props.refund_issues.0.refund_id', $refund->getKey());
+    $response->assertJsonPath('props.refund_issues.0.state', 'missing_refund_correction');
 });

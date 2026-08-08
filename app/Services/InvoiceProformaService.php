@@ -117,7 +117,7 @@ class InvoiceProformaService
         if ($current->finalInvoices()->exists()) {
             throw new ConflictHttpException('Proforma already has a final invoice.');
         }
-        if (!$current->payments()->whereNull('reversed_at')->where('amount', '>', 0)->exists()) {
+        if (!$this->hasPositiveNetPayment($current)) {
             throw new ConflictHttpException('Proforma requires an active payment before conversion.');
         }
     }
@@ -143,7 +143,7 @@ class InvoiceProformaService
                 throw new ConflictHttpException('Only an active issued proforma may be converted.');
             }
             if ($locked->finalInvoices()->exists()) { throw new ConflictHttpException('Proforma already has a final invoice.'); }
-            if (!$locked->payments()->whereNull('reversed_at')->where('amount', '>', 0)->exists()) {
+            if (!$this->hasPositiveNetPayment($locked)) {
                 throw new ConflictHttpException('Proforma requires an active payment before conversion.');
             }
             $final = Invoice::query()->create([
@@ -183,5 +183,18 @@ class InvoiceProformaService
         }
 
         return $locked;
+    }
+
+    /**
+     * Determine whether active payments retain a positive value after refunds.
+     */
+    protected function hasPositiveNetPayment(Invoice $proforma): bool
+    {
+        $refunds = new InvoicePaymentRefundService();
+        foreach ($proforma->payments()->whereNull('reversed_at')->get() as $payment) {
+            if ($refunds->netAmount($payment) !== '0.00') { return true; }
+        }
+
+        return false;
     }
 }

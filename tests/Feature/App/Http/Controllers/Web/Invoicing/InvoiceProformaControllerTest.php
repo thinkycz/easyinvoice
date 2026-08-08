@@ -9,14 +9,17 @@ use App\Models\Client;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\User;
+use App\Services\InvoicePaymentRefundService;
 use App\Services\InvoicePaymentService;
 use Database\Factories\ClientFactory;
 use Database\Factories\CompanyFactory;
 use Database\Factories\UserFactory;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Thinkycz\LaravelCore\Support\Typer;
 
 \test('user completes the proforma draft issue payment and conversion workflow', function (): void {
+    Notification::fake();
     Storage::fake('private');
     $user = Typer::assertInstance(UserFactory::new()->createOne(), User::class);
     $company = Typer::assertInstance(CompanyFactory::new()->createOne(['is_vat_payer' => true]), Company::class);
@@ -50,7 +53,7 @@ use Thinkycz\LaravelCore\Support\Typer;
         ->and($proforma->getNumber())->toBe('92608001');
     $originalPdf = $this->be($user, 'users')->get('/invoices/' . $proforma->getKey() . '/pdf')->getContent();
 
-    (new InvoicePaymentService())->record(
+    $payment = (new InvoicePaymentService())->record(
         $proforma,
         $company,
         $user,
@@ -61,8 +64,21 @@ use Thinkycz\LaravelCore\Support\Typer;
         null,
         null,
     );
+    (new InvoicePaymentRefundService())->record(
+        $proforma,
+        $payment,
+        $company,
+        $user,
+        '10.00',
+        '2026-08-10',
+        'Partial refund',
+        null,
+        null,
+    );
     $this->be($user, 'users')->get('/proformas/' . $proforma->getKey() . '/convert', $this->inertiaHeaders())
-        ->assertOk()->assertJsonPath('props.proforma.id', $proforma->getKey());
+        ->assertOk()->assertJsonPath('props.proforma.id', $proforma->getKey())
+        ->assertJsonPath('props.proforma.payment_summary.amount_paid', '60.00')
+        ->assertJsonPath('props.proforma.payment_summary.net_paid', '50.00');
     $this->be($user, 'users')->post('/proformas/' . $proforma->getKey() . '/convert', [
         'issue_date' => '2026-08-11',
         'tax_date' => '2026-08-11',

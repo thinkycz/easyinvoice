@@ -2,8 +2,8 @@
 
 ## Status
 
-- Current phase: Phase 12 — Czech tax documents for received advances (complete)
-- Next phase: refunds and broader advance-tax corrections
+- Current phase: Phase 13 — advance refunds and audited VAT corrections (active)
+- Next phase: issued-final and direct-invoice refund reconciliation
 - Overall status: active
 - Last updated: 2026-08-08
 
@@ -97,6 +97,23 @@
 - [x] Missing recipients and terminal failures remain visible without changing revenue, receivable, overdue, or payment balances
 - [x] Final repository-wide checks complete
 
+## Phase 13 implementation
+
+- [x] Company-scoped completed-refund ledger and normalized multi-correction lineage
+- [x] Net commercial settlement, cancellation, conversion, and allocation behavior
+- [x] Automatic negative refund corrections and exact positive refund-reversal corrections
+- [x] Refund routes, validation, detail UI, compliance queue, PDF/email variants, and three-locale copy
+- [x] Migration, service, controller, concurrency, PDF/email, dashboard, and regression coverage
+- [x] MySQL migration, rendered PDF inspection, browser workflow, `make fix`, and `make check`
+
+## Phase 13 exit gate
+
+- [x] Refunds cannot exceed the unallocated payment balance or cross company/final-allocation boundaries
+- [x] Every VAT-payer refund and refund reversal atomically creates exactly one immutable corrective document
+- [x] Commercial and VAT settlement use net receipts without mutating historical payments or Phase 12 PDFs
+- [x] Fully refunded proformas can be cancelled and net-positive advances can still convert and allocate correctly
+- [x] Compliance, delivery, browser, PDF, and repository-wide verification complete
+
 ## Verification summary
 
 - PHPStan: clean at repository maximum strictness
@@ -110,6 +127,9 @@
 - Phase 12 MySQL: four migrations applied, including a runtime-discovered widening of `invoices.document_type` from 20 to 32 characters for `advance_tax_correction`.
 - Phase 12 browser/PDF: mixed 21%/12% payment generated and emailed `2608002`; reversal generated exact negative correction `2608003`; a 2,000 CZK overpayment generated `2608004`; edited final invoice `2608005` showed 1,770 CZK commercial coverage, 45 CZK remaining, and signed 21%/12% VAT settlement against the full 2,000 CZK documented advance. All three rendered A4 documents were visually clean and browser diagnostics were empty.
 - Final phase 12 `make fix` and `make check`: passed; maximum-level PHPStan, formatting, dependency audits, type-check, production build, 27 Vitest tests, and 261 Pest tests with 7,071 assertions completed successfully. The only warning is the pre-existing risky no-op index-controller architecture case.
+- Phase 13 MySQL: both migrations applied after a live MySQL constraint-name check; the retry-safe correction-lineage migration preserved the existing Phase 12 reversal row 1:1 and created no refund rows.
+- Phase 13 browser/PDF: mixed-rate proforma `92608004` received 150 CZK, refunded 40 CZK plus an erroneous 10 CZK refund, reversed the erroneous refund with an exact positive correction, and issued final invoice `2608010` with 110 CZK net advance coverage and 123 CZK remaining. Refund, reversal, and final PDFs rendered as clean one-page A4 documents with signed VAT lines and complete audit wording.
+- Final phase 13 `make fix` and `make check`: passed; maximum-level PHPStan, formatting, audits, type-check, production build, 27 Vitest tests, and 273 Pest tests with 7,561 assertions completed successfully. The only warning is the pre-existing risky no-op index-controller architecture case.
 
 ## Environment note
 
@@ -122,4 +142,4 @@ The default PHPStan worker requires a local TCP socket. Both the baseline and fi
 - No legacy-data import is included.
 - MVP invoices are standard Czech CZK invoices only.
 - Deferred modules remain outside this delivery.
-- Credit notes, controlled cancellation, proformas, final advance allocation, and automatic advance-payment tax documents are implemented. Refunds and manual advance-tax corrections beyond full payment reversal remain deferred.
+- Credit notes, controlled cancellation, proformas, final advance allocation, and automatic advance-payment tax documents are implemented. Phase 13 adds pre-final advance refunds; issued-final refunds, direct-invoice refunds, and arbitrary manual VAT corrections remain deferred.

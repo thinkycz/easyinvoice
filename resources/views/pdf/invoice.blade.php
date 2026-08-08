@@ -24,6 +24,7 @@
 @php($isAdvanceTaxDocument = $invoice->getDocumentType()->value === 'advance_tax_document')
 @php($isAdvanceTaxCorrection = $invoice->getDocumentType()->value === 'advance_tax_correction')
 @php($isAdvanceTax = $isAdvanceTaxDocument || $isAdvanceTaxCorrection)
+@php($isRefundReversalCorrection = $advanceTaxCorrection?->getCause()->value === 'refund_reversal')
 <h1>
     @if($isAdvanceTaxCorrection)
         OPRAVNÝ DAŇOVÝ DOKLAD K PŘIJATÉ PLATBĚ {{ $invoice->getNumber() }}
@@ -40,6 +41,11 @@
 @if($isAdvanceTax)
     <div class="muted">Zálohová faktura: {{ $advanceTaxProforma?->getNumber() }}</div>
     @if($isAdvanceTaxCorrection)<div class="muted">Opravuje daňový doklad: {{ $advanceTaxOriginal?->getNumber() }}</div>@endif
+    @if($isAdvanceTaxCorrection && $advanceTaxRefund)
+        <div class="muted">{{ $isRefundReversalCorrection ? 'Důvod původního vrácení' : 'Důvod opravy' }}: {{ $advanceTaxRefund->getReason() }}</div>
+        @if($isRefundReversalCorrection)<div class="muted">Důvod zrušení záznamu: {{ $advanceTaxRefund->getReversalReason() }}</div>@endif
+        @if($advanceTaxRefund->getReference())<div class="muted">Reference vrácení: {{ $advanceTaxRefund->getReference() }}</div>@endif
+    @endif
 @elseif($isProforma)
     <div class="notice"><strong>Není daňový doklad.</strong> Údaje o DPH jsou pouze informativní.</div>
 @elseif($isCreditNote)
@@ -74,7 +80,7 @@
     <tr>
         <td>
             Datum vystavení: <strong>{{ $invoice->getIssueDate()->format('d. m. Y') }}</strong>
-            @if($isAdvanceTax)<br>Datum přijetí úplaty: <strong>{{ $invoice->getTaxDate()?->format('d. m. Y') }}</strong>
+            @if($isAdvanceTax)<br>{{ $isRefundReversalCorrection ? 'Datum opravy' : ($isAdvanceTaxCorrection && $advanceTaxRefund ? 'Datum vrácení úplaty' : 'Datum přijetí úplaty') }}: <strong>{{ $invoice->getTaxDate()?->format('d. m. Y') }}</strong>
             @elseif(!$isProforma)<br>{{ $isCreditNote ? 'Datum opravy' : 'DUZP' }}: <strong>{{ ($invoice->getCorrectionDate() ?? $invoice->getTaxDate())?->format('d. m. Y') }}</strong>@endif
         </td>
         <td>

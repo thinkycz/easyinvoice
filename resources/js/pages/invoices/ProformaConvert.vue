@@ -55,14 +55,11 @@ const money = (value: string) =>
                     </div>
                     <div>
                         <dt class="text-xs text-on-surface-variant">
-                            {{ t('payments.paid') }}
+                            {{ t('payments.net_received') }}
                         </dt>
                         <dd>
                             {{
-                                money(
-                                    proforma.payment_summary?.amount_paid ??
-                                        '0',
-                                )
+                                money(proforma.payment_summary?.net_paid ?? '0')
                             }}
                         </dd>
                     </div>

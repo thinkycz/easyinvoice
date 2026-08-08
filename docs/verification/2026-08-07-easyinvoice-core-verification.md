@@ -14,6 +14,8 @@ Phase 11 adds independently numbered payable proformas, immutable proforma PDF/e
 
 Phase 12 adds officially numbered Czech tax documents for qualifying VAT-payer proforma payments, exact reversal corrections, immutable VAT lines, final per-rate VAT settlement, automatic snapshot email delivery, and a historical/delivery compliance queue. The implementation is ready for Czech VAT professional review.
 
+Phase 13 adds completed partial/full refunds for unallocated proforma payments, audited refund reversals, net commercial settlement, normalized multi-correction lineage, automatic signed VAT corrections, and company-scoped compliance reporting. The implementation is ready for Czech VAT professional review.
+
 ## Fresh evidence
 
 - `vendor/bin/phpstan analyse --memory-limit=1G --debug`: passed with no errors.
@@ -50,6 +52,12 @@ Phase 12 adds officially numbered Czech tax documents for qualifying VAT-payer p
 - Phase 12 browser workflow: issued mixed-rate proforma `92608003`; a 600 CZK payment automatically issued and sent `2608002`; reversal issued exact negative correction `2608003`; a 2,000 CZK overpayment issued `2608004`; conversion and an edited VAT mix produced final invoice `2608005` with 1,770 CZK commercial advance coverage, 45 CZK remaining, and signed final VAT differences against the full 2,000 CZK documented advance.
 - Phase 12 visual verification: original advance tax document, negative correction, and final VAT-settlement PDF each rendered as a clean one-page A4 document with legible Czech glyphs, aligned VAT tables, legal party identifiers, source links, dates, and totals. Browser detail VAT columns, compliance queue, Assistant, and Settings rendered with no console warnings or errors.
 - Final phase 12 `make fix` and `make check`: passed; maximum-level PHPStan, formatting, Composer/npm audits, type-check, production build, 27 Vitest tests, and 261 Pest tests with 7,071 assertions completed successfully. The only warning is the pre-existing risky no-op index-controller architecture case.
+- Phase 13 focused refund, correction, migration, controller, conversion, settlement, and PDF/email tests passed, including mixed VAT, one-cent distribution, multiple/full refunds, exact positive reversal, non-VAT behavior, over-refund guards, issued-final/allocated guards, cancellation, and company isolation.
+- Phase 13 MySQL migration initially exposed MySQL's 64-character constraint-name limit. Explicit short constraint/index names plus retry-safe recovery fixed the root cause; both migrations then applied, the existing Phase 12 correction backfilled 1:1, and no historical refunds were invented.
+- Phase 13 browser workflow: issued mixed-rate proforma `92608004`, recorded a 150 CZK receipt, a 40 CZK refund, a second erroneous 10 CZK refund, and an audited reversal. Documents `2608007` through `2608009` retained signed correction history; final invoice `2608010` allocated the 110 CZK net advance and left 123 CZK due.
+- Phase 13 visual verification: negative refund, positive refund-reversal, and final VAT-settlement PDFs rendered as clean one-page A4 documents with Czech labels, source/corrected-document references, refund and reversal reasons, signed VAT lines, and net advance settlement.
+- Phase 13 browser regressions: allocated source actions disappeared after final issue, the compliance queue reported no refund-lineage gap, Assistant and Settings loaded, and browser diagnostics were empty.
+- Final phase 13 `make fix` and `make check`: passed; maximum-level PHPStan, formatting, Composer/npm audits, type-check, production build, 27 Vitest tests, and 273 Pest tests with 7,561 assertions completed successfully. The only warning is the pre-existing risky no-op index-controller architecture case.
 
 ## Covered invariants
 
@@ -92,7 +100,11 @@ Phase 12 adds officially numbered Czech tax documents for qualifying VAT-payer p
 - Final issue requires every qualifying active advance payment to be documented and freezes signed full-supply, documented-advance, and difference values by VAT rate.
 - Advance tax documents remain permanently issued and cannot enter editing, payment, cancellation, conversion, or credit-note workflows.
 - Missing snapshot recipients, failed delivery, uncovered historical VAT payments, and immutable issued-final conflicts remain visible in the company-scoped compliance queue.
+- Refunds are append-only completed-money-return records and cannot exceed an active unallocated proforma payment's net refundable cents.
+- Active refunds block payment reversal; refund corrections preserve gross receipts while settlement, conversion, cancellation, and allocation use net receipts.
+- Every VAT-payer refund has one negative correction and every reversed refund has one exact positive correction; non-VAT refunds do not fabricate VAT documents.
+- Final VAT settlement sums the original advance document and all refund-related corrections while leaving earlier PDFs and payment rows immutable.
 
 ## Remaining scope
 
-Refunds and advance-tax-document corrections beyond full payment reversal are the next dependency slice. Multiple finals, manual allocation, receipts, bank matching, QR payments, public links, recurring proformas, and tax/accounting exports remain deferred.
+Issued-final advance refunds and direct standard-invoice overpayment refunds are the next dependency slice. Multiple finals, manual allocation, arbitrary VAT adjustments, receipts, bank matching, QR payments, public links, recurring proformas, and tax/accounting exports remain deferred.

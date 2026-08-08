@@ -75,6 +75,8 @@ export interface InvoicePaymentSummary {
     adjusted_amount: string;
     advance_applied_amount: string;
     amount_paid: string;
+    amount_refunded: string;
+    net_paid: string;
     amount_covered: string;
     amount_due: string;
     overpaid_amount: string;
@@ -95,6 +97,32 @@ export interface InvoicePayment {
     allocated: boolean;
     recorded_by: string;
     reversed_by: string | null;
+    refundable_amount: string;
+    refunds: InvoicePaymentRefund[];
+}
+
+export type InvoiceAdvanceTaxCorrectionCause =
+    'payment_reversal' | 'refund' | 'refund_reversal';
+
+export interface InvoiceRefundTaxCorrection {
+    id: number;
+    cause: InvoiceAdvanceTaxCorrectionCause;
+    document_id: number;
+    document_number: string | null;
+}
+
+export interface InvoicePaymentRefund {
+    id: number;
+    amount: string;
+    refunded_on: string;
+    reason: string;
+    reference: string | null;
+    note: string | null;
+    reversed_at: string | null;
+    reversal_reason: string | null;
+    recorded_by: string;
+    reversed_by: string | null;
+    corrections: InvoiceRefundTaxCorrection[];
 }
 
 export interface Invoice {
@@ -124,6 +152,7 @@ export interface Invoice {
     source_proforma_number: string | null;
     final_invoice_id: number | null;
     final_invoice_number: string | null;
+    final_invoice_status: 'draft' | 'issued' | 'paid' | 'cancelled' | null;
     advance_applied_amount: string;
     corrected_invoice_id: number | null;
     corrected_invoice_number: string | null;
@@ -175,6 +204,23 @@ export interface AdvanceTaxSource {
     original_document_number: string | null;
     correction_document_id: number | null;
     correction_document_number: string | null;
+    current_correction_cause: InvoiceAdvanceTaxCorrectionCause | null;
+    current_refund_id: number | null;
+    current_refund_reason: string | null;
+    current_refund_reference: string | null;
+    current_refund_reversal_reason: string | null;
+    current_corrects_document_id: number | null;
+    current_corrects_document_number: string | null;
+    corrections: AdvanceTaxCorrectionLink[];
+}
+
+export interface AdvanceTaxCorrectionLink {
+    id: number;
+    cause: InvoiceAdvanceTaxCorrectionCause;
+    refund_id: number | null;
+    corrects_document_id: number;
+    correction_document_id: number;
+    correction_document_number: string | null;
 }
 
 export interface AdvanceTaxComplianceItem {
@@ -193,6 +239,16 @@ export interface AdvanceTaxDeliveryIssue {
     number: string | null;
     document_type: 'advance_tax_document' | 'advance_tax_correction';
     state: 'missing_recipient' | 'delivery_failed';
+}
+
+export interface AdvanceTaxRefundIssue {
+    proforma_id: number;
+    proforma_number: string | null;
+    payment_id: number;
+    refund_id: number;
+    amount: string;
+    refunded_on: string;
+    state: 'missing_refund_correction' | 'missing_refund_reversal_correction';
 }
 
 export interface InvoiceAdvanceAllocation {

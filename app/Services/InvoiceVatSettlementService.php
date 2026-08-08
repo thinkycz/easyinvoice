@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Company;
 use App\Models\Invoice;
+use App\Models\InvoiceAdvanceTaxCorrection;
 use App\Models\InvoiceAdvanceTaxDocument;
 use App\Models\InvoicePayment;
 use InvalidArgumentException;
@@ -49,16 +50,19 @@ class InvoiceVatSettlementService
             if ($link === null) {
                 throw new ConflictHttpException('Every VAT advance payment requires a tax document before final issue.');
             }
-            if ($link->getCorrectionDocumentId() !== null) {
-                throw new ConflictHttpException('An active advance payment cannot have a corrective tax document.');
-            }
             $document = Typer::assertInstance($link->taxDocument()->firstOrFail(), Invoice::class);
-            foreach ($document->advanceTaxLines()->get() as $line) {
-                $rate = (int) $line->getVatRate();
-                $advances[$rate] ??= ['base' => 0, 'vat' => 0, 'gross' => 0];
-                $advances[$rate]['base'] += $this->toSignedCents($line->getBaseAmount());
-                $advances[$rate]['vat'] += $this->toSignedCents($line->getVatAmount());
-                $advances[$rate]['gross'] += $this->toSignedCents($line->getGrossAmount());
+            $this->addDocumentLines($advances, $document);
+            $refunds = $payment->refunds()->get();
+            foreach ($refunds as $refund) {
+                $required = $refund->getReversedAt() === null ? 1 : 2;
+                if ($required !== $refund->advanceTaxCorrections()->count()) {
+                    throw new ConflictHttpException('Every VAT advance refund requires complete corrective tax-document lineage.');
+                }
+            }
+            $corrections = InvoiceAdvanceTaxCorrection::query()
+                ->where('company_id', $company->getKey())->where('invoice_advance_tax_document_id', $link->getKey())->get();
+            foreach ($corrections as $correction) {
+                $this->addDocumentLines($advances, Typer::assertInstance($correction->correctionDocument()->firstOrFail(), Invoice::class));
             }
         }
 
@@ -99,6 +103,22 @@ class InvoiceVatSettlementService
         }
 
         return $buckets;
+    }
+
+    /**
+     * Add signed immutable VAT lines to settlement buckets.
+     *
+     * @param array<int, array{base:int,vat:int,gross:int}> $buckets
+     */
+    protected function addDocumentLines(array &$buckets, Invoice $document): void
+    {
+        foreach ($document->advanceTaxLines()->get() as $line) {
+            $rate = (int) $line->getVatRate();
+            $buckets[$rate] ??= ['base' => 0, 'vat' => 0, 'gross' => 0];
+            $buckets[$rate]['base'] += $this->toSignedCents($line->getBaseAmount());
+            $buckets[$rate]['vat'] += $this->toSignedCents($line->getVatAmount());
+            $buckets[$rate]['gross'] += $this->toSignedCents($line->getGrossAmount());
+        }
     }
 
     /**

@@ -34,7 +34,7 @@ class InvoiceCancellationService
                 throw new ConflictHttpException('Only active issued invoices may be cancelled internally.');
             }
             if (\mb_trim($reason) === '') { throw new ConflictHttpException('Cancellation reason is required.'); }
-            if (InvoicePayment::query()->where('company_id', $company->getKey())->where('invoice_id', $locked->getKey())->whereNull('reversed_at')->exists()) {
+            if ($this->hasNetPayment($locked)) {
                 throw new ConflictHttpException('An invoice with payments cannot be cancelled internally.');
             }
             if ($locked->advanceAllocations()->exists()) {
@@ -80,8 +80,7 @@ class InvoiceCancellationService
     {
         if (!\in_array($invoice->getDocumentType(), [InvoiceDocumentTypeEnum::INVOICE, InvoiceDocumentTypeEnum::PROFORMA], true) ||
             $invoice->getStatus() !== InvoiceStatusEnum::ISSUED ||
-            InvoicePayment::query()->where('company_id', $invoice->getCompanyId())
-                ->where('invoice_id', $invoice->getKey())->whereNull('reversed_at')->exists() ||
+            $this->hasNetPayment($invoice) ||
             $invoice->advanceAllocations()->exists()) {
             return false;
         }
@@ -92,5 +91,20 @@ class InvoiceCancellationService
         return !Invoice::query()->where('company_id', $invoice->getCompanyId())->where('corrected_invoice_id', $invoice->getKey())->exists() &&
             !InvoiceEmailDelivery::query()->where('company_id', $invoice->getCompanyId())->where('invoice_id', $invoice->getKey())
                 ->whereIn('status', [InvoiceEmailStatusEnum::QUEUED->value, InvoiceEmailStatusEnum::SENT->value])->exists();
+    }
+
+    /**
+     * Determine whether an invoice retains commercial payment value after refunds.
+     */
+    protected function hasNetPayment(Invoice $invoice): bool
+    {
+        $refunds = new InvoicePaymentRefundService();
+        $payments = InvoicePayment::query()->where('company_id', $invoice->getCompanyId())
+            ->where('invoice_id', $invoice->getKey())->whereNull('reversed_at')->get();
+        foreach ($payments as $payment) {
+            if ($refunds->netAmount($payment) !== '0.00') { return true; }
+        }
+
+        return false;
     }
 }

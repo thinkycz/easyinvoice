@@ -8,6 +8,7 @@ use App\Enums\FilesystemDiskEnum;
 use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Invoice;
+use App\Models\InvoiceAdvanceTaxCorrection;
 use App\Models\InvoiceAdvanceTaxDocument;
 use App\Models\InvoiceAdvanceTaxLine;
 use App\Models\InvoiceItem;
@@ -49,12 +50,18 @@ class InvoicePdfService
             'unit_price' => $item->getUnitPriceWithoutVat(), 'vat_rate' => $item->getVatRateSnapshot(),
             'net' => $item->getTotalWithoutVat(), 'vat' => $item->getTotalVat(), 'gross' => $item->getTotalWithVat(),
         ])->all();
-        $advanceTaxLink = InvoiceAdvanceTaxDocument::query()->where('company_id', $invoice->getCompanyId())
-            ->where(static function (Builder $query) use ($invoice): void {
-                $query->where('tax_document_id', $invoice->getKey())->orWhere('correction_document_id', $invoice->getKey());
-            })->first();
+        $advanceTaxCorrection = InvoiceAdvanceTaxCorrection::query()->where('company_id', $invoice->getCompanyId())
+            ->where('correction_document_id', $invoice->getKey())->first();
+        $advanceTaxLink = $advanceTaxCorrection === null
+            ? InvoiceAdvanceTaxDocument::query()->where('company_id', $invoice->getCompanyId())
+                ->where(static function (Builder $query) use ($invoice): void {
+                    $query->where('tax_document_id', $invoice->getKey())->orWhere('correction_document_id', $invoice->getKey());
+                })->first()
+            : $advanceTaxCorrection->advanceTaxDocument()->first();
         $advanceTaxProforma = $advanceTaxLink === null ? null : $advanceTaxLink->proforma()->firstOrFail();
-        $advanceTaxOriginal = $advanceTaxLink === null ? null : $advanceTaxLink->taxDocument()->firstOrFail();
+        $advanceTaxOriginal = $advanceTaxCorrection === null
+            ? ($advanceTaxLink === null ? null : $advanceTaxLink->taxDocument()->firstOrFail())
+            : $advanceTaxCorrection->correctsDocument()->firstOrFail();
         $html = Resolver::resolveViewFactory()->make('pdf.invoice', [
             'invoice' => $invoice,
             'items' => $items,
@@ -65,6 +72,8 @@ class InvoicePdfService
             'sourceProforma' => $invoice->getSourceProformaId() === null ? null : $invoice->sourceProforma()->firstOrFail(),
             'advanceTaxProforma' => $advanceTaxProforma,
             'advanceTaxOriginal' => $advanceTaxOriginal,
+            'advanceTaxCorrection' => $advanceTaxCorrection,
+            'advanceTaxRefund' => $advanceTaxCorrection?->invoicePaymentRefund()->first(),
             'advanceTaxLines' => $invoice->advanceTaxLines()->get()->map(static fn(InvoiceAdvanceTaxLine $line): array => [
                 'vat_rate' => $line->getVatRate(), 'base' => $line->getBaseAmount(),
                 'vat' => $line->getVatAmount(), 'gross' => $line->getGrossAmount(),

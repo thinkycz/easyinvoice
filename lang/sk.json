@@ -66,5 +66,7 @@
     "Opravný daňový doklad k přijaté platbě :number – :company": "Opravný daňový doklad k přijaté platbě :number – :company",
     "Advance tax document email default body.": "Dobrý den,\n\nv příloze zasíláme daňový doklad k přijaté platbě č. :number na částku :total CZK přijatou dne :tax_date.\n\nS pozdravem\n:company",
     "Advance tax correction email default body.": "Dobrý den,\n\nv příloze zasíláme opravný daňový doklad k přijaté platbě č. :number na částku :total CZK s datem opravy :tax_date.\n\nS pozdravem\n:company",
-    "Advance tax document generated.": "Daňový doklad k prijatej platbe bol vystavený."
+    "Advance tax document generated.": "Daňový doklad k prijatej platbe bol vystavený.",
+    "Refund recorded.": "Vrátenie zálohy bolo zapísané.",
+    "Refund reversed.": "Záznam vrátenia zálohy bol stornovaný."
 }

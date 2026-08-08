@@ -102,9 +102,10 @@ class InvoiceIssueService
             ->whereNull('reversed_at')->orderBy('paid_on')->orderBy('id')->lockForUpdate()->get();
         $remaining = \min($this->toCents($invoice->getTotalWithVat()), $this->toCents($proforma->getTotalWithVat()));
         $allocated = 0;
+        $refunds = new InvoicePaymentRefundService();
         foreach ($payments as $payment) {
             if ($remaining === 0) { break; }
-            $amount = \min($remaining, $this->toCents($payment->getAmount()));
+            $amount = \min($remaining, $this->toCents($refunds->netAmount($payment)));
             if ($amount === 0) { continue; }
             InvoiceAdvanceAllocation::query()->create([
                 'company_id' => $company->getKey(), 'proforma_id' => $proforma->getKey(),

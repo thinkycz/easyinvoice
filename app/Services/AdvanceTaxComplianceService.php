@@ -11,6 +11,7 @@ use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\InvoiceAdvanceTaxDocument;
 use App\Models\InvoiceEmailDelivery;
+use App\Models\InvoicePaymentRefund;
 use Thinkycz\LaravelCore\Support\Typer;
 
 class AdvanceTaxComplianceService
@@ -83,7 +84,35 @@ class AdvanceTaxComplianceService
      */
     public function issueCount(Company $company): int
     {
-        return \count($this->uncovered($company)) + \count($this->deliveryIssues($company));
+        return \count($this->uncovered($company)) + \count($this->deliveryIssues($company)) + \count($this->refundIssues($company));
+    }
+
+    /**
+     * Return refunds whose VAT correction lineage is incomplete.
+     *
+     * @return list<array{proforma_id:int,proforma_number:string|null,payment_id:int,refund_id:int,amount:string,refunded_on:string,state:string}>
+     */
+    public function refundIssues(Company $company): array
+    {
+        $result = [];
+        $refunds = InvoicePaymentRefund::query()->where('company_id', $company->getKey())->latest('refunded_on')->latest('id')->get();
+        foreach ($refunds as $refund) {
+            $proforma = Typer::assertInstance($refund->invoice()->firstOrFail(), Invoice::class);
+            $snapshot = $proforma->getCompanySnapshot();
+            if ($snapshot === null || !Typer::assertBool($snapshot['is_vat_payer'] ?? false)) { continue; }
+            $causes = $refund->advanceTaxCorrections()->pluck('cause')->all();
+            $missingRefund = !\in_array('refund', $causes, true);
+            $missingReversal = $refund->getReversedAt() !== null && !\in_array('refund_reversal', $causes, true);
+            if (!$missingRefund && !$missingReversal) { continue; }
+            $result[] = [
+                'proforma_id' => $proforma->getKey(), 'proforma_number' => $proforma->getNumber(),
+                'payment_id' => $refund->getInvoicePaymentId(), 'refund_id' => $refund->getKey(),
+                'amount' => $refund->getAmount(), 'refunded_on' => $refund->getRefundedOn()->toDateString(),
+                'state' => $missingRefund ? 'missing_refund_correction' : 'missing_refund_reversal_correction',
+            ];
+        }
+
+        return $result;
     }
 
     /**

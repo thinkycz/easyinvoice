@@ -38,10 +38,12 @@ class AdvanceTaxDocumentController
         $compliance = Resolver::resolve(AdvanceTaxComplianceService::class);
         $items = $compliance->uncovered($company);
         $deliveryIssues = $compliance->deliveryIssues($company);
+        $refundIssues = $compliance->refundIssues($company);
 
         return Inertia::render('advance-tax-documents/Index', [
             'documents' => $documents, 'compliance_items' => $items, 'delivery_issues' => $deliveryIssues,
-            'compliance_count' => \count($items) + \count($deliveryIssues),
+            'refund_issues' => $refundIssues,
+            'compliance_count' => \count($items) + \count($deliveryIssues) + \count($refundIssues),
         ]);
     }
 

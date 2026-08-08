@@ -104,6 +104,9 @@ class InvoicePaymentService
             if ($lockedPayment->advanceAllocations()->exists()) {
                 throw new ConflictHttpException('A payment allocated to a final invoice cannot be reversed.');
             }
+            if ($lockedPayment->refunds()->whereNull('reversed_at')->exists()) {
+                throw new ConflictHttpException('A payment with an active refund cannot be reversed.');
+            }
 
             $lockedPayment->update([
                 'reversed_at' => Carbon::now(), 'reversed_by_user_id' => $user->getKey(), 'reversal_reason' => $reason,
@@ -134,6 +137,9 @@ class InvoicePaymentService
             if ($payment->advanceAllocations()->exists()) {
                 throw new ConflictHttpException('A payment allocated to a final invoice cannot be reversed.');
             }
+            if ($payment->refunds()->whereNull('reversed_at')->exists()) {
+                throw new ConflictHttpException('A payment with an active refund cannot be reversed.');
+            }
             $payment->update([
                 'reversed_at' => Carbon::now(), 'reversed_by_user_id' => $user->getKey(),
                 'reversal_reason' => Typer::assertString(\__('Payment reversed with invoice shortcut.')),
@@ -150,7 +156,7 @@ class InvoicePaymentService
     /**
      * Calculate active settlement totals for one invoice.
      *
-     * @return array{original_amount:string,credited_amount:string,adjusted_amount:string,advance_applied_amount:string,amount_paid:string,amount_covered:string,amount_due:string,overpaid_amount:string,state:string,can_undo_mark_paid:bool}
+     * @return array{original_amount:string,credited_amount:string,adjusted_amount:string,advance_applied_amount:string,amount_paid:string,amount_refunded:string,net_paid:string,amount_covered:string,amount_due:string,overpaid_amount:string,state:string,can_undo_mark_paid:bool}
      */
     public function summary(Invoice $invoice): array
     {
@@ -161,8 +167,14 @@ class InvoicePaymentService
         $active = InvoicePayment::query()->where('company_id', $invoice->getCompanyId())
             ->where('invoice_id', $invoice->getKey())->whereNull('reversed_at')->orderBy('paid_on')->orderBy('id')->get();
         $paidCents = 0;
-        foreach ($active as $payment) { $paidCents += $this->toCents($payment->getAmount()); }
-        $coveredCents = $advanceCents + $paidCents;
+        $refundedCents = 0;
+        $refunds = new InvoicePaymentRefundService();
+        foreach ($active as $payment) {
+            $paidCents += $this->toCents($payment->getAmount());
+            $refundedCents += $refunds->refundedCents($payment);
+        }
+        $netPaidCents = \max($paidCents - $refundedCents, 0);
+        $coveredCents = $advanceCents + $netPaidCents;
         $state = match (true) {
             $coveredCents === 0 && $adjustedCents > 0 => InvoicePaymentStateEnum::UNPAID,
             $coveredCents < $adjustedCents => InvoicePaymentStateEnum::PARTIAL,
@@ -177,11 +189,13 @@ class InvoicePaymentService
             'adjusted_amount' => $this->formatCents($adjustedCents),
             'advance_applied_amount' => $this->formatCents($advanceCents),
             'amount_paid' => $this->formatCents($paidCents),
+            'amount_refunded' => $this->formatCents($refundedCents),
+            'net_paid' => $this->formatCents($netPaidCents),
             'amount_covered' => $this->formatCents($coveredCents),
             'amount_due' => $this->formatCents(\max($adjustedCents - $coveredCents, 0)),
             'overpaid_amount' => $this->formatCents(\max($coveredCents - $adjustedCents, 0)),
             'state' => $state->value,
-            'can_undo_mark_paid' => $advanceCents === 0 && $sole?->getSource() === InvoicePaymentSourceEnum::MARK_PAID,
+            'can_undo_mark_paid' => $advanceCents === 0 && $refundedCents === 0 && $sole?->getSource() === InvoicePaymentSourceEnum::MARK_PAID,
         ];
     }
 
@@ -286,11 +300,18 @@ class InvoicePaymentService
                 'date' => $payment->getPaidOn()->toDateString(), 'order' => 'p-' . $payment->getKey(),
                 'amount' => $this->toCents($payment->getAmount()),
             ];
+            foreach ($payment->refunds()->whereNull('reversed_at')->get() as $refund) {
+                $events[] = [
+                    'date' => $refund->getRefundedOn()->toDateString(), 'order' => 'r-' . $refund->getKey(),
+                    'amount' => -$this->toCents($refund->getAmount()),
+                ];
+            }
         }
         \usort($events, static fn(array $left, array $right): int => [$left['date'], $left['order']] <=> [$right['date'], $right['order']]);
         foreach ($events as $event) {
             $coveredCents += Typer::assertInt($event['amount']);
             if ($settledOn === null && $coveredCents >= $totalCents) { $settledOn = Typer::assertString($event['date']); }
+            if ($coveredCents < $totalCents) { $settledOn = null; }
         }
         $invoice->update([
             'status' => $settledOn === null ? InvoiceStatusEnum::ISSUED->value : InvoiceStatusEnum::PAID->value,

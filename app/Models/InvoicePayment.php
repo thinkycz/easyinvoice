@@ -123,6 +123,11 @@ class InvoicePayment extends BaseModel
     public function advanceAllocations(): HasMany { return $this->hasMany(InvoiceAdvanceAllocation::class); }
 
     /**
+     * @return HasMany<InvoicePaymentRefund, $this>
+     */
+    public function refunds(): HasMany { return $this->hasMany(InvoicePaymentRefund::class); }
+
+    /**
      * Get attribute casts.
      *
      * @return array<string, string>

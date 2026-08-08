@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\InvoiceAdvanceTaxCorrectionCauseEnum;
 use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoiceSequenceTypeEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Company;
 use App\Models\Invoice;
+use App\Models\InvoiceAdvanceTaxCorrection;
 use App\Models\InvoiceAdvanceTaxDocument;
 use App\Models\InvoicePayment;
+use App\Models\InvoicePaymentRefund;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -123,10 +126,162 @@ class AdvanceTaxDocumentService
                 ]);
             }
             $link->update(['correction_document_id' => $correction->getKey()]);
+            InvoiceAdvanceTaxCorrection::query()->create([
+                'company_id' => $company->getKey(), 'invoice_advance_tax_document_id' => $link->getKey(),
+                'invoice_payment_refund_id' => null, 'corrects_document_id' => $original->getKey(),
+                'correction_document_id' => $correction->getKey(),
+                'cause' => InvoiceAdvanceTaxCorrectionCauseEnum::PAYMENT_REVERSAL->value,
+                'event_key' => 'payment-reversal:' . $lockedPayment->getKey(),
+            ]);
             (new InvoiceEmailService())->queueAutomatic($correction, $company, $user);
 
             return Typer::assertInstance($correction->refresh(), Invoice::class);
         }, 5);
+    }
+
+    /**
+     * Issue one negative correction for a completed partial or full refund.
+     */
+    public function correctForRefund(
+        Invoice $proforma,
+        InvoicePayment $payment,
+        InvoicePaymentRefund $refund,
+        Company $company,
+        User $user,
+    ): Invoice {
+        return DB::transaction(function () use ($proforma, $payment, $refund, $company, $user): Invoice {
+            $lockedProforma = $this->lockProforma($proforma, $company, true);
+            $lockedPayment = Typer::assertInstance(
+                InvoicePayment::query()->where('company_id', $company->getKey())->where('invoice_id', $lockedProforma->getKey())
+                    ->whereKey($payment->getKey())->lockForUpdate()->firstOrFail(),
+                InvoicePayment::class,
+            );
+            $lockedRefund = Typer::assertInstance(
+                InvoicePaymentRefund::query()->where('company_id', $company->getKey())->where('invoice_payment_id', $lockedPayment->getKey())
+                    ->whereKey($refund->getKey())->lockForUpdate()->firstOrFail(),
+                InvoicePaymentRefund::class,
+            );
+            $link = Typer::assertInstance(
+                InvoiceAdvanceTaxDocument::query()->where('company_id', $company->getKey())
+                    ->where('invoice_payment_id', $lockedPayment->getKey())->lockForUpdate()->firstOrFail(),
+                InvoiceAdvanceTaxDocument::class,
+            );
+            $eventKey = 'refund:' . $lockedRefund->getKey();
+            if (InvoiceAdvanceTaxCorrection::query()->where('event_key', $eventKey)->exists()) {
+                throw new ConflictHttpException('Refund already has a corrective tax document.');
+            }
+            $calculation = (new AdvanceTaxDocumentCalculatorService())->calculate($this->remainingRefundBuckets($link), $lockedRefund->getAmount());
+            $correction = $this->createDocument(
+                $lockedProforma,
+                $company,
+                $user,
+                InvoiceDocumentTypeEnum::ADVANCE_TAX_CORRECTION,
+                $lockedRefund->getRefundedOn(),
+                $this->negate($calculation['totals']['base_amount']),
+                $this->negate($calculation['totals']['vat_amount']),
+                $this->negate($calculation['totals']['gross_amount']),
+            );
+            foreach ($calculation['lines'] as $line) {
+                $correction->advanceTaxLines()->create([
+                    'company_id' => $company->getKey(), 'vat_rate' => $line['vat_rate'],
+                    'base_amount' => $this->negate($line['base_amount']), 'vat_amount' => $this->negate($line['vat_amount']),
+                    'gross_amount' => $this->negate($line['gross_amount']),
+                ]);
+            }
+            InvoiceAdvanceTaxCorrection::query()->create([
+                'company_id' => $company->getKey(), 'invoice_advance_tax_document_id' => $link->getKey(),
+                'invoice_payment_refund_id' => $lockedRefund->getKey(), 'corrects_document_id' => $link->getTaxDocumentId(),
+                'correction_document_id' => $correction->getKey(), 'cause' => InvoiceAdvanceTaxCorrectionCauseEnum::REFUND->value,
+                'event_key' => $eventKey,
+            ]);
+            (new InvoiceEmailService())->queueAutomatic($correction, $company, $user);
+
+            return Typer::assertInstance($correction->refresh(), Invoice::class);
+        }, 5);
+    }
+
+    /**
+     * Issue an exact positive correction for an erroneously recorded refund.
+     */
+    public function correctForRefundReversal(
+        Invoice $proforma,
+        InvoicePayment $payment,
+        InvoicePaymentRefund $refund,
+        Company $company,
+        User $user,
+    ): Invoice {
+        return DB::transaction(function () use ($proforma, $payment, $refund, $company, $user): Invoice {
+            $lockedProforma = $this->lockProforma($proforma, $company, true);
+            $link = Typer::assertInstance(
+                InvoiceAdvanceTaxDocument::query()->where('company_id', $company->getKey())
+                    ->where('invoice_payment_id', $payment->getKey())->lockForUpdate()->firstOrFail(),
+                InvoiceAdvanceTaxDocument::class,
+            );
+            $refundCorrection = Typer::assertInstance(
+                InvoiceAdvanceTaxCorrection::query()->where('company_id', $company->getKey())
+                    ->where('invoice_advance_tax_document_id', $link->getKey())
+                    ->where('event_key', 'refund:' . $refund->getKey())->lockForUpdate()->firstOrFail(),
+                InvoiceAdvanceTaxCorrection::class,
+            );
+            $eventKey = 'refund-reversal:' . $refund->getKey();
+            if (InvoiceAdvanceTaxCorrection::query()->where('event_key', $eventKey)->exists()) {
+                throw new ConflictHttpException('Refund already has a reversal correction.');
+            }
+            $negative = Typer::assertInstance($refundCorrection->correctionDocument()->firstOrFail(), Invoice::class);
+            $correction = $this->createDocument(
+                $lockedProforma,
+                $company,
+                $user,
+                InvoiceDocumentTypeEnum::ADVANCE_TAX_CORRECTION,
+                Typer::assertInstance($refund->getReversedAt(), Carbon::class),
+                $this->negate($negative->getTotalWithoutVat()),
+                $this->negate($negative->getTotalVat()),
+                $this->negate($negative->getTotalWithVat()),
+            );
+            foreach ($negative->advanceTaxLines()->get() as $line) {
+                $correction->advanceTaxLines()->create([
+                    'company_id' => $company->getKey(), 'vat_rate' => $line->getVatRate(),
+                    'base_amount' => $this->negate($line->getBaseAmount()), 'vat_amount' => $this->negate($line->getVatAmount()),
+                    'gross_amount' => $this->negate($line->getGrossAmount()),
+                ]);
+            }
+            InvoiceAdvanceTaxCorrection::query()->create([
+                'company_id' => $company->getKey(), 'invoice_advance_tax_document_id' => $link->getKey(),
+                'invoice_payment_refund_id' => $refund->getKey(), 'corrects_document_id' => $negative->getKey(),
+                'correction_document_id' => $correction->getKey(), 'cause' => InvoiceAdvanceTaxCorrectionCauseEnum::REFUND_REVERSAL->value,
+                'event_key' => $eventKey,
+            ]);
+            (new InvoiceEmailService())->queueAutomatic($correction, $company, $user);
+
+            return Typer::assertInstance($correction->refresh(), Invoice::class);
+        }, 5);
+    }
+
+    /**
+     * Return remaining immutable VAT buckets after all issued refund corrections.
+     *
+     * @return list<array{vat_rate:string,gross_amount:string}>
+     */
+    protected function remainingRefundBuckets(InvoiceAdvanceTaxDocument $link): array
+    {
+        $original = Typer::assertInstance($link->taxDocument()->firstOrFail(), Invoice::class);
+        $buckets = [];
+        foreach ($original->advanceTaxLines()->get() as $line) { $buckets[$line->getVatRate()] = $this->toSignedCents($line->getGrossAmount()); }
+        foreach ($link->corrections()->whereIn('cause', [
+            InvoiceAdvanceTaxCorrectionCauseEnum::REFUND->value,
+            InvoiceAdvanceTaxCorrectionCauseEnum::REFUND_REVERSAL->value,
+        ])->get() as $correctionLink) {
+            $document = Typer::assertInstance($correctionLink->correctionDocument()->firstOrFail(), Invoice::class);
+            foreach ($document->advanceTaxLines()->get() as $line) {
+                $buckets[$line->getVatRate()] = ($buckets[$line->getVatRate()] ?? 0) + $this->toSignedCents($line->getGrossAmount());
+            }
+        }
+        $result = [];
+        foreach ($buckets as $rate => $grossCents) {
+            if ($grossCents > 0) { $result[] = ['vat_rate' => $rate, 'gross_amount' => $this->formatCents($grossCents)]; }
+        }
+
+        return $result;
     }
 
     /**
@@ -216,6 +371,17 @@ class AdvanceTaxDocumentService
         [$whole, $fraction] = \array_pad(\explode('.', $amount, 2), 2, '');
 
         return ((int) $whole * 100) + (int) \mb_str_pad($fraction, 2, '0');
+    }
+
+    /**
+     * Convert a signed decimal to cents.
+     */
+    protected function toSignedCents(string $amount): int
+    {
+        $negative = \str_starts_with($amount, '-');
+        $cents = $this->toCents(\mb_ltrim($amount, '-'));
+
+        return $negative ? -$cents : $cents;
     }
 
     /**

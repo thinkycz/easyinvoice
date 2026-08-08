@@ -17,6 +17,7 @@ import type {
     InvoiceEmailDefaults,
     InvoiceEmailDelivery,
     InvoicePayment,
+    InvoicePaymentRefund,
 } from '@/types';
 
 const props = defineProps<{
@@ -49,6 +50,23 @@ const reversalProcessing = ref(false);
 const reversalErrors = reactive<Record<string, string>>({});
 const reversalPayment = ref<InvoicePayment | null>(null);
 const reversalForm = reactive({ reason: '' });
+const refundOpen = ref(false);
+const refundProcessing = ref(false);
+const refundErrors = reactive<Record<string, string>>({});
+const refundPayment = ref<InvoicePayment | null>(null);
+const refundForm = reactive({
+    amount: '',
+    refunded_on: '',
+    reason: '',
+    reference: '',
+    note: '',
+});
+const refundReversalOpen = ref(false);
+const refundReversalProcessing = ref(false);
+const refundReversalErrors = reactive<Record<string, string>>({});
+const refundReversalPayment = ref<InvoicePayment | null>(null);
+const refundReversal = ref<InvoicePaymentRefund | null>(null);
+const refundReversalForm = reactive({ reason: '' });
 const cancellationOpen = ref(false);
 const cancellationProcessing = ref(false);
 const cancellationErrors = reactive<Record<string, string>>({});
@@ -161,6 +179,92 @@ const reversePayment = () => {
             },
             onFinish: () => {
                 reversalProcessing.value = false;
+            },
+        },
+    );
+};
+const openRefund = (payment: InvoicePayment) => {
+    refundPayment.value = payment;
+    Object.assign(refundForm, {
+        amount: payment.refundable_amount,
+        refunded_on: new Date().toISOString().slice(0, 10),
+        reason: '',
+        reference: '',
+        note: '',
+    });
+    clearErrors(refundErrors);
+    refundOpen.value = true;
+};
+const closeRefund = () => {
+    if (!refundProcessing.value) {
+        refundOpen.value = false;
+        refundPayment.value = null;
+        clearErrors(refundErrors);
+    }
+};
+const recordRefund = () => {
+    if (!refundPayment.value) {
+        return;
+    }
+    router.post(
+        `/proformas/${props.invoice.id}/payments/${refundPayment.value.id}/refunds`,
+        refundForm,
+        {
+            preserveScroll: true,
+            onStart: () => {
+                refundProcessing.value = true;
+                clearErrors(refundErrors);
+            },
+            onError: (errors) => Object.assign(refundErrors, errors),
+            onSuccess: () => {
+                refundOpen.value = false;
+                refundPayment.value = null;
+            },
+            onFinish: () => {
+                refundProcessing.value = false;
+            },
+        },
+    );
+};
+const openRefundReversal = (
+    payment: InvoicePayment,
+    refund: InvoicePaymentRefund,
+) => {
+    refundReversalPayment.value = payment;
+    refundReversal.value = refund;
+    refundReversalForm.reason = '';
+    clearErrors(refundReversalErrors);
+    refundReversalOpen.value = true;
+};
+const closeRefundReversal = () => {
+    if (!refundReversalProcessing.value) {
+        refundReversalOpen.value = false;
+        refundReversalPayment.value = null;
+        refundReversal.value = null;
+        clearErrors(refundReversalErrors);
+    }
+};
+const reverseRefund = () => {
+    if (!refundReversalPayment.value || !refundReversal.value) {
+        return;
+    }
+    router.post(
+        `/proformas/${props.invoice.id}/payments/${refundReversalPayment.value.id}/refunds/${refundReversal.value.id}/reverse`,
+        refundReversalForm,
+        {
+            preserveScroll: true,
+            onStart: () => {
+                refundReversalProcessing.value = true;
+                clearErrors(refundReversalErrors);
+            },
+            onError: (errors) => Object.assign(refundReversalErrors, errors),
+            onSuccess: () => {
+                refundReversalOpen.value = false;
+                refundReversalPayment.value = null;
+                refundReversal.value = null;
+            },
+            onFinish: () => {
+                refundReversalProcessing.value = false;
             },
         },
     );
@@ -337,8 +441,7 @@ const cancelInvoice = () => {
                             (invoice.status === 'issued' ||
                                 invoice.status === 'paid') &&
                             !invoice.final_invoice_id &&
-                            Number(invoice.payment_summary?.amount_paid ?? 0) >
-                                0
+                            Number(invoice.payment_summary?.net_paid ?? 0) > 0
                         "
                         :href="'/proformas/' + invoice.id + '/convert'"
                         class="rounded-xl bg-primary px-4 py-2 text-xs text-white"
@@ -419,30 +522,94 @@ const cancelInvoice = () => {
                         v-if="
                             invoice.document_type ===
                                 'advance_tax_correction' &&
-                            invoice.advance_tax_source.original_document_id
+                            invoice.advance_tax_source
+                                .current_corrects_document_id
                         "
-                        :href="`/invoices/${invoice.advance_tax_source.original_document_id}`"
+                        :href="`/invoices/${invoice.advance_tax_source.current_corrects_document_id}`"
                         class="font-semibold text-primary"
                     >
                         {{ t('advance_tax.corrected_document') }}:
                         {{
-                            invoice.advance_tax_source.original_document_number
+                            invoice.advance_tax_source
+                                .current_corrects_document_number
                         }}
                     </Link>
-                    <Link
+                    <span
                         v-if="
-                            invoice.document_type === 'advance_tax_document' &&
-                            invoice.advance_tax_source.correction_document_id
+                            invoice.advance_tax_source.current_correction_cause
                         "
-                        :href="`/invoices/${invoice.advance_tax_source.correction_document_id}`"
-                        class="font-semibold text-primary"
+                        class="font-semibold"
                     >
-                        {{ t('advance_tax.correction_document') }}:
+                        {{
+                            t(
+                                `advance_tax.correction_cause.${invoice.advance_tax_source.current_correction_cause}`,
+                            )
+                        }}
+                    </span>
+                </div>
+                <div
+                    v-if="invoice.advance_tax_source.current_refund_id"
+                    class="mt-3 rounded-xl bg-surface-container-low p-3 text-sm"
+                >
+                    <p>
+                        <strong>{{ t('refunds.reason') }}:</strong>
+                        {{ invoice.advance_tax_source.current_refund_reason }}
+                    </p>
+                    <p
+                        v-if="
+                            invoice.advance_tax_source.current_refund_reference
+                        "
+                    >
+                        <strong>{{ t('refunds.reference') }}:</strong>
+                        {{
+                            invoice.advance_tax_source.current_refund_reference
+                        }}
+                    </p>
+                    <p
+                        v-if="
+                            invoice.advance_tax_source
+                                .current_refund_reversal_reason
+                        "
+                    >
+                        <strong>{{ t('refunds.reversal_reason') }}:</strong>
                         {{
                             invoice.advance_tax_source
-                                .correction_document_number
+                                .current_refund_reversal_reason
                         }}
-                    </Link>
+                    </p>
+                </div>
+                <div
+                    v-if="invoice.advance_tax_source.corrections.length"
+                    class="mt-4 text-sm"
+                >
+                    <p class="font-semibold">
+                        {{ t('advance_tax.correction_history') }}
+                    </p>
+                    <div class="mt-2 flex flex-wrap gap-3">
+                        <Link
+                            :href="`/invoices/${invoice.advance_tax_source.original_document_id}`"
+                            class="font-semibold text-primary"
+                            >{{ t('advance_tax.root_document') }}:
+                            {{
+                                invoice.advance_tax_source
+                                    .original_document_number
+                            }}</Link
+                        >
+                        <Link
+                            v-for="correction in invoice.advance_tax_source
+                                .corrections"
+                            :key="correction.id"
+                            :href="`/invoices/${correction.correction_document_id}`"
+                            class="font-semibold text-primary"
+                        >
+                            {{
+                                t(
+                                    `advance_tax.correction_cause.${correction.cause}`,
+                                )
+                            }}
+                            {{ correction.correction_document_number }}
+                        </Link>
+                    </div>
                 </div>
             </Card>
 
@@ -468,11 +635,18 @@ const cancelInvoice = () => {
                         >
                         <span>{{ document.paid_on }}</span>
                         <Link
-                            v-if="document.correction_document_id"
-                            :href="`/invoices/${document.correction_document_id}`"
+                            v-for="correction in document.corrections"
+                            :key="correction.id"
+                            :href="`/invoices/${correction.correction_document_id}`"
                             class="font-semibold text-primary"
-                            >{{ document.correction_document_number }}</Link
                         >
+                            {{
+                                t(
+                                    `advance_tax.correction_cause.${correction.cause}`,
+                                )
+                            }}
+                            {{ correction.correction_document_number }}
+                        </Link>
                     </div>
                 </div>
             </Card>
@@ -699,7 +873,7 @@ const cancelInvoice = () => {
                         {{ t(`status.${invoice.payment_summary!.state}`) }}
                     </StatusBadge>
                 </div>
-                <dl class="grid gap-4 text-sm sm:grid-cols-6">
+                <dl class="grid gap-4 text-sm sm:grid-cols-3 lg:grid-cols-8">
                     <div>
                         <dt class="text-xs text-on-surface-variant">
                             {{ t('invoices.total') }}
@@ -735,10 +909,28 @@ const cancelInvoice = () => {
                     </div>
                     <div>
                         <dt class="text-xs text-on-surface-variant">
-                            {{ t('payments.paid') }}
+                            {{ t('payments.gross_received') }}
                         </dt>
                         <dd class="font-semibold">
                             {{ money(invoice.payment_summary!.amount_paid) }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('payments.refunded') }}
+                        </dt>
+                        <dd class="font-semibold">
+                            {{
+                                money(invoice.payment_summary!.amount_refunded)
+                            }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('payments.net_received') }}
+                        </dt>
+                        <dd class="font-semibold">
+                            {{ money(invoice.payment_summary!.net_paid) }}
                         </dd>
                     </div>
                     <div>
@@ -844,6 +1036,70 @@ const cancelInvoice = () => {
                                 {{ t('payments.reversal_reason') }}:
                                 {{ payment.reversal_reason }}
                             </p>
+                            <div
+                                v-if="payment.refunds.length"
+                                class="mt-3 rounded-xl bg-surface-container-low p-3"
+                            >
+                                <p class="font-semibold">
+                                    {{ t('refunds.history') }}
+                                </p>
+                                <div
+                                    v-for="refund in payment.refunds"
+                                    :key="refund.id"
+                                    class="mt-2 border-t border-outline-glass pt-2"
+                                    :class="
+                                        refund.reversed_at ? 'opacity-60' : ''
+                                    "
+                                >
+                                    <div
+                                        class="flex flex-wrap items-center gap-2"
+                                    >
+                                        <strong
+                                            >{{ money(refund.amount) }} ·
+                                            {{ refund.refunded_on }}</strong
+                                        >
+                                        <StatusBadge
+                                            v-if="refund.reversed_at"
+                                            status="reversed"
+                                            >{{
+                                                t('status.reversed')
+                                            }}</StatusBadge
+                                        >
+                                    </div>
+                                    <p>{{ refund.reason }}</p>
+                                    <p
+                                        v-if="refund.reference"
+                                        class="text-on-surface-variant"
+                                    >
+                                        {{ t('refunds.reference') }}:
+                                        {{ refund.reference }}
+                                    </p>
+                                    <div class="mt-1 flex flex-wrap gap-2">
+                                        <Link
+                                            v-for="correction in refund.corrections"
+                                            :key="correction.id"
+                                            :href="`/invoices/${correction.document_id}`"
+                                            class="font-semibold text-primary"
+                                        >
+                                            {{
+                                                t(
+                                                    `advance_tax.correction_cause.${correction.cause}`,
+                                                )
+                                            }}
+                                            {{ correction.document_number }}
+                                        </Link>
+                                    </div>
+                                    <button
+                                        v-if="!refund.reversed_at"
+                                        class="mt-2 text-error-red"
+                                        @click="
+                                            openRefundReversal(payment, refund)
+                                        "
+                                    >
+                                        {{ t('refunds.reverse') }}
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                         <div class="text-on-surface-variant sm:text-right">
                             <div>
@@ -862,13 +1118,31 @@ const cancelInvoice = () => {
                             </p>
                             <Button
                                 v-if="
-                                    !payment.reversed_at && !payment.allocated
+                                    !payment.reversed_at &&
+                                    !payment.allocated &&
+                                    !payment.refunds.some(
+                                        (refund) => !refund.reversed_at,
+                                    )
                                 "
                                 class="mt-2 border-outline-glass bg-white text-error-red shadow-none"
                                 @click="openReversal(payment)"
                             >
                                 {{ t('payments.reverse') }}
                             </Button>
+                            <Button
+                                v-if="
+                                    invoice.document_type === 'proforma' &&
+                                    !payment.reversed_at &&
+                                    !payment.allocated &&
+                                    Number(payment.refundable_amount) > 0 &&
+                                    !['issued', 'paid'].includes(
+                                        invoice.final_invoice_status ?? '',
+                                    )
+                                "
+                                class="mt-2 ml-2 border-outline-glass bg-white text-primary shadow-none"
+                                @click="openRefund(payment)"
+                                >{{ t('refunds.add') }}</Button
+                            >
                         </div>
                     </div>
                 </div>
@@ -1147,6 +1421,153 @@ const cancelInvoice = () => {
                                 : t('payments.confirm_reverse')
                         }}
                     </Button>
+                </div>
+            </form>
+        </ModalOverlay>
+
+        <ModalOverlay
+            :open="refundOpen"
+            labelled-by="refund-title"
+            panel-class="max-w-xl"
+            @close="closeRefund"
+        >
+            <form class="grid gap-4" @submit.prevent="recordRefund">
+                <div>
+                    <h2
+                        id="refund-title"
+                        class="font-heading text-xl font-bold"
+                    >
+                        {{ t('refunds.add') }}
+                    </h2>
+                    <p class="mt-1 text-xs text-on-surface-variant">
+                        {{ t('refunds.description') }}
+                    </p>
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <Label for="refund-amount" required>{{
+                            t('refunds.amount')
+                        }}</Label>
+                        <Input
+                            id="refund-amount"
+                            v-model="refundForm.amount"
+                            type="number"
+                            min="0.01"
+                            :max="refundPayment?.refundable_amount"
+                            step="0.01"
+                            required
+                            :invalid="Boolean(refundErrors.amount)"
+                        />
+                        <FieldError :message="refundErrors.amount" />
+                    </div>
+                    <div>
+                        <Label for="refund-date" required>{{
+                            t('refunds.refunded_on')
+                        }}</Label>
+                        <Input
+                            id="refund-date"
+                            v-model="refundForm.refunded_on"
+                            type="date"
+                            required
+                            :invalid="Boolean(refundErrors.refunded_on)"
+                        />
+                        <FieldError :message="refundErrors.refunded_on" />
+                    </div>
+                </div>
+                <div>
+                    <Label for="refund-reason" required>{{
+                        t('refunds.reason')
+                    }}</Label>
+                    <textarea
+                        id="refund-reason"
+                        v-model="refundForm.reason"
+                        required
+                        class="min-h-24 w-full rounded-xl border border-outline-glass bg-white p-3 text-xs outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
+                    />
+                    <FieldError :message="refundErrors.reason" />
+                </div>
+                <div>
+                    <Label for="refund-reference">{{
+                        t('refunds.reference')
+                    }}</Label>
+                    <Input
+                        id="refund-reference"
+                        v-model="refundForm.reference"
+                        :invalid="Boolean(refundErrors.reference)"
+                    />
+                    <FieldError :message="refundErrors.reference" />
+                </div>
+                <div>
+                    <Label for="refund-note">{{ t('refunds.note') }}</Label>
+                    <textarea
+                        id="refund-note"
+                        v-model="refundForm.note"
+                        class="min-h-20 w-full rounded-xl border border-outline-glass bg-white p-3 text-xs outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
+                    />
+                    <FieldError :message="refundErrors.note" />
+                </div>
+                <div class="flex justify-end gap-2">
+                    <Button
+                        class="border-outline-glass bg-white text-on-surface shadow-none"
+                        :disabled="refundProcessing"
+                        @click="closeRefund"
+                        >{{ t('common.cancel') }}</Button
+                    >
+                    <Button type="submit" :disabled="refundProcessing">{{
+                        refundProcessing
+                            ? t('refunds.saving')
+                            : t('refunds.save')
+                    }}</Button>
+                </div>
+            </form>
+        </ModalOverlay>
+
+        <ModalOverlay
+            :open="refundReversalOpen"
+            labelled-by="refund-reversal-title"
+            panel-class="max-w-md"
+            @close="closeRefundReversal"
+        >
+            <form class="grid gap-4" @submit.prevent="reverseRefund">
+                <div>
+                    <h2
+                        id="refund-reversal-title"
+                        class="font-heading text-xl font-bold"
+                    >
+                        {{ t('refunds.reverse') }}
+                    </h2>
+                    <p class="mt-1 text-xs text-on-surface-variant">
+                        {{ t('refunds.reverse_description') }}
+                    </p>
+                </div>
+                <div>
+                    <Label for="refund-reversal-reason" required>{{
+                        t('refunds.reversal_reason')
+                    }}</Label>
+                    <textarea
+                        id="refund-reversal-reason"
+                        v-model="refundReversalForm.reason"
+                        required
+                        class="min-h-24 w-full rounded-xl border border-outline-glass bg-white p-3 text-xs outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
+                    />
+                    <FieldError :message="refundReversalErrors.reason" />
+                </div>
+                <div class="flex justify-end gap-2">
+                    <Button
+                        class="border-outline-glass bg-white text-on-surface shadow-none"
+                        :disabled="refundReversalProcessing"
+                        @click="closeRefundReversal"
+                        >{{ t('common.cancel') }}</Button
+                    >
+                    <Button
+                        type="submit"
+                        :disabled="refundReversalProcessing"
+                        >{{
+                            refundReversalProcessing
+                                ? t('refunds.reversing')
+                                : t('refunds.confirm_reverse')
+                        }}</Button
+                    >
                 </div>
             </form>
         </ModalOverlay>

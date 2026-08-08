@@ -139,6 +139,10 @@ function advanceTaxFixture(string|null $clientEmail = 'client@example.test'): ar
         ->and($original->refresh()->getTotalWithVat())->toBe('50.00');
     $link = Typer::assertInstance(InvoiceAdvanceTaxDocument::query()->sole(), InvoiceAdvanceTaxDocument::class);
     \expect($link->getCorrectionDocumentId())->toBe($correction->getKey());
+    $this->assertDatabaseHas('invoice_advance_tax_corrections', [
+        'invoice_advance_tax_document_id' => $link->getKey(), 'correction_document_id' => $correction->getKey(),
+        'cause' => 'payment_reversal', 'event_key' => 'payment-reversal:' . $payment->getKey(),
+    ]);
 });
 
 \test('vat status mismatch is rejected instead of guessing treatment', function (): void {

@@ -11,6 +11,7 @@ import StatusBadge from '@/components/ui/StatusBadge.vue';
 import type {
     AdvanceTaxComplianceItem,
     AdvanceTaxDeliveryIssue,
+    AdvanceTaxRefundIssue,
     Invoice,
     Pagination as PaginationType,
 } from '@/types';
@@ -19,6 +20,7 @@ defineProps<{
     documents: PaginationType<Invoice>;
     compliance_items: AdvanceTaxComplianceItem[];
     delivery_issues: AdvanceTaxDeliveryIssue[];
+    refund_issues: AdvanceTaxRefundIssue[];
     compliance_count: number;
 }>();
 const { t } = useI18n();
@@ -96,6 +98,19 @@ const generate = (item: AdvanceTaxComplianceItem) => {
                     >
                         <span
                             >{{ issue.number }} ·
+                            {{ t(`advance_tax.${issue.state}`) }}</span
+                        >
+                        <span class="text-primary">{{ t('common.view') }}</span>
+                    </Link>
+                    <Link
+                        v-for="issue in refund_issues"
+                        :key="`refund-${issue.refund_id}-${issue.state}`"
+                        :href="`/invoices/${issue.proforma_id}`"
+                        class="flex items-center justify-between gap-3 py-3 text-sm"
+                    >
+                        <span
+                            >{{ issue.proforma_number }} ·
+                            {{ money(issue.amount) }} ·
                             {{ t(`advance_tax.${issue.state}`) }}</span
                         >
                         <span class="text-primary">{{ t('common.view') }}</span>

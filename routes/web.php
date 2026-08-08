@@ -23,6 +23,7 @@ use App\Http\Controllers\Web\Invoicing\InvoiceController;
 use App\Http\Controllers\Web\Invoicing\InvoiceCreditNoteController;
 use App\Http\Controllers\Web\Invoicing\InvoiceEmailController;
 use App\Http\Controllers\Web\Invoicing\InvoicePaymentController;
+use App\Http\Controllers\Web\Invoicing\InvoicePaymentRefundController;
 use App\Http\Controllers\Web\Invoicing\InvoiceProformaController;
 use App\Http\Controllers\Web\Invoicing\ProjectController;
 use App\Http\Controllers\Web\Settings\SettingsController;
@@ -110,6 +111,8 @@ Resolver::resolveRouteRegistrar()
         $router->post('proformas/{proforma}/convert', [InvoiceProformaController::class, 'storeConversion']);
         $router->get('advance-tax-documents', [AdvanceTaxDocumentController::class, 'index']);
         $router->post('proformas/{proforma}/payments/{payment}/advance-tax-document', [AdvanceTaxDocumentController::class, 'store']);
+        $router->post('proformas/{proforma}/payments/{payment}/refunds', [InvoicePaymentRefundController::class, 'store']);
+        $router->post('proformas/{proforma}/payments/{payment}/refunds/{refund}/reverse', [InvoicePaymentRefundController::class, 'reverse']);
         $router->get('invoices/{invoice}/credit-notes/create', [InvoiceCreditNoteController::class, 'create']);
         $router->post('invoices/{invoice}/credit-notes', [InvoiceCreditNoteController::class, 'store']);
         $router->get('credit-notes/{creditNote}/edit', [InvoiceCreditNoteController::class, 'edit']);

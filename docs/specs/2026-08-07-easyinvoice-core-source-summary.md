@@ -29,10 +29,12 @@
 - A VAT-payer proforma payment automatically creates an officially numbered Czech tax document with immutable payment, company, client, and VAT snapshots; an eligible reversal creates a linked exact negative correction.
 - Full received amounts, including overpayments, are documented proportionally by VAT rate, while commercial final-invoice coverage remains capped and separate.
 - Final invoices persist signed per-rate VAT settlement against all documented active advances; missing documents block issue.
+- Completed pre-final refunds reduce the commercial advance through an immutable refund ledger while preserving gross payment history.
+- VAT-payer refunds create signed negative corrections, and reversing an erroneous refund creates an exact positive correction within normalized multi-document lineage.
 
 ## Deferred
 
-Legacy import, multiple-company UI, membership roles, custom numbering, ARES/VIES, foreign currencies and tax modes, refunds and manual VAT corrections, banking, recurring billing, purchases, tax/reporting, CRM, documents, and auxiliary modules.
+Legacy import, multiple-company UI, membership roles, custom numbering, ARES/VIES, foreign currencies and tax modes, issued-final and direct-invoice refunds, arbitrary manual VAT corrections, banking, recurring billing, purchases, tax/reporting, CRM, documents, and auxiliary modules.
 
 ## Tooling Gap
 

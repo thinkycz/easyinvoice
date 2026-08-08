@@ -10,9 +10,11 @@ use App\Models\Client;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\InvoiceAdvanceAllocation;
+use App\Models\InvoiceAdvanceTaxCorrection;
 use App\Models\InvoiceAdvanceTaxDocument;
 use App\Models\InvoiceAdvanceTaxLine;
 use App\Models\InvoiceItem;
+use App\Models\InvoicePaymentRefund;
 use App\Models\InvoiceVatSettlementLine;
 use App\Models\Project;
 use Illuminate\Database\Eloquent\Builder;
@@ -82,23 +84,41 @@ class InvoicingDataService
         $finalInvoice = $invoice->getDocumentType() === InvoiceDocumentTypeEnum::PROFORMA
             ? $invoice->finalInvoices()->first()
             : null;
-        $advanceTaxLink = InvoiceAdvanceTaxDocument::query()->where('company_id', $invoice->getCompanyId())
-            ->where(static function (Builder $query) use ($invoice): void {
-                $query->where('tax_document_id', $invoice->getKey())->orWhere('correction_document_id', $invoice->getKey());
-            })->first();
+        $currentAdvanceCorrection = InvoiceAdvanceTaxCorrection::query()->where('company_id', $invoice->getCompanyId())
+            ->where('correction_document_id', $invoice->getKey())->first();
+        $advanceTaxLink = $currentAdvanceCorrection === null
+            ? InvoiceAdvanceTaxDocument::query()->where('company_id', $invoice->getCompanyId())
+                ->where(static function (Builder $query) use ($invoice): void {
+                    $query->where('tax_document_id', $invoice->getKey())->orWhere('correction_document_id', $invoice->getKey());
+                })->first()
+            : $currentAdvanceCorrection->advanceTaxDocument()->first();
         $advanceTaxSource = null;
         if ($advanceTaxLink !== null) {
             $proforma = Typer::assertInstance($advanceTaxLink->proforma()->firstOrFail(), Invoice::class);
             $payment = $advanceTaxLink->invoicePayment()->firstOrFail();
             $originalDocument = Typer::assertInstance($advanceTaxLink->taxDocument()->firstOrFail(), Invoice::class);
-            $correctionDocument = $advanceTaxLink->getCorrectionDocumentId() === null
+            $correctionHistory = $this->advanceTaxCorrections($advanceTaxLink);
+            $firstCorrection = $correctionHistory[0] ?? null;
+            $currentlyCorrected = $currentAdvanceCorrection === null
                 ? null
-                : Typer::assertInstance($advanceTaxLink->correctionDocument()->firstOrFail(), Invoice::class);
+                : Typer::assertInstance($currentAdvanceCorrection->correctsDocument()->firstOrFail(), Invoice::class);
+            $currentRefund = $currentAdvanceCorrection?->getInvoicePaymentRefundId() === null
+                ? null
+                : Typer::assertInstance($currentAdvanceCorrection->invoicePaymentRefund()->firstOrFail(), InvoicePaymentRefund::class);
             $advanceTaxSource = [
                 'proforma_id' => $proforma->getKey(), 'proforma_number' => $proforma->getNumber(),
                 'payment_id' => $payment->getKey(), 'paid_on' => $payment->getPaidOn()->toDateString(),
                 'original_document_id' => $originalDocument->getKey(), 'original_document_number' => $originalDocument->getNumber(),
-                'correction_document_id' => $correctionDocument?->getKey(), 'correction_document_number' => $correctionDocument?->getNumber(),
+                'correction_document_id' => $firstCorrection['correction_document_id'] ?? null,
+                'correction_document_number' => $firstCorrection['correction_document_number'] ?? null,
+                'current_correction_cause' => $currentAdvanceCorrection?->getCause()->value,
+                'current_refund_id' => $currentAdvanceCorrection?->getInvoicePaymentRefundId(),
+                'current_refund_reason' => $currentRefund?->getReason(),
+                'current_refund_reference' => $currentRefund?->getReference(),
+                'current_refund_reversal_reason' => $currentRefund?->getReversalReason(),
+                'current_corrects_document_id' => $currentlyCorrected?->getKey(),
+                'current_corrects_document_number' => $currentlyCorrected?->getNumber(),
+                'corrections' => $correctionHistory,
             ];
         }
         $dueDate = $invoice->getDueDate();
@@ -114,6 +134,7 @@ class InvoicingDataService
             'source_proforma_number' => $sourceProforma?->getNumber(),
             'final_invoice_id' => $finalInvoice?->getKey(),
             'final_invoice_number' => $finalInvoice?->getNumber(),
+            'final_invoice_status' => $finalInvoice?->getStatus()->value,
             'advance_applied_amount' => $invoice->getAdvanceAppliedAmount(),
             'corrected_invoice_id' => $invoice->getCorrectedInvoiceId(), 'corrected_invoice_number' => $correctedInvoice?->getNumber(),
             'correction_reason' => $invoice->getCorrectionReason(), 'correction_date' => $invoice->getCorrectionDate()?->toDateString(),
@@ -134,7 +155,7 @@ class InvoicingDataService
                 'total_without_vat' => $item->getTotalWithoutVat(), 'total_vat' => $item->getTotalVat(), 'total_with_vat' => $item->getTotalWithVat(),
             ])->all();
             $data['payments'] = \in_array($invoice->getDocumentType(), [InvoiceDocumentTypeEnum::INVOICE, InvoiceDocumentTypeEnum::PROFORMA], true)
-                ? Resolver::resolve(InvoicePaymentService::class)->history($invoice)
+                ? $this->paymentHistory($invoice)
                 : [];
             $data['advance_allocations'] = $invoice->advanceAllocations()->get()
                 ->map(static function (InvoiceAdvanceAllocation $allocation): array {
@@ -170,20 +191,84 @@ class InvoicingDataService
                     ->latest('created_at')->get()->map(static function (InvoiceAdvanceTaxDocument $link): array {
                         $payment = $link->invoicePayment()->firstOrFail();
                         $original = Typer::assertInstance($link->taxDocument()->firstOrFail(), Invoice::class);
-                        $correction = $link->getCorrectionDocumentId() === null
-                            ? null
-                            : Typer::assertInstance($link->correctionDocument()->firstOrFail(), Invoice::class);
+                        $corrections = (new InvoicingDataService())->advanceTaxCorrections($link);
+                        $firstCorrection = $corrections[0] ?? null;
 
                         return [
                             'proforma_id' => $link->getProformaId(), 'proforma_number' => null,
                             'payment_id' => $link->getInvoicePaymentId(), 'paid_on' => $payment->getPaidOn()->toDateString(),
                             'original_document_id' => $original->getKey(), 'original_document_number' => $original->getNumber(),
-                            'correction_document_id' => $correction?->getKey(), 'correction_document_number' => $correction?->getNumber(),
+                            'correction_document_id' => $firstCorrection['correction_document_id'] ?? null,
+                            'correction_document_number' => $firstCorrection['correction_document_number'] ?? null,
+                            'current_correction_cause' => null, 'current_refund_id' => null,
+                            'current_refund_reason' => null, 'current_refund_reference' => null,
+                            'current_refund_reversal_reason' => null,
+                            'current_corrects_document_id' => null, 'current_corrects_document_number' => null,
+                            'corrections' => $corrections,
                         ];
                     })->all()
                 : [];
         }
 
         return $data;
+    }
+
+    /**
+     * Return payment history enriched with nested refund audits.
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function paymentHistory(Invoice $invoice): array
+    {
+        $history = Resolver::resolve(InvoicePaymentService::class)->history($invoice);
+        foreach ($history as &$paymentData) {
+            $payment = $invoice->payments()->whereKey(Typer::assertInt($paymentData['id']))->firstOrFail();
+            $paymentData['refundable_amount'] = (new InvoicePaymentRefundService())->netAmount($payment);
+            $paymentData['refunds'] = $payment->refunds()->latest('refunded_on')->latest('id')->get()
+                ->map(static function (InvoicePaymentRefund $refund): array {
+                    $recordedBy = $refund->recordedByUser()->firstOrFail();
+                    $reversedBy = $refund->getReversedByUserId() === null ? null : $refund->reversedByUser()->firstOrFail();
+                    $corrections = $refund->advanceTaxCorrections()->get()->map(static function (InvoiceAdvanceTaxCorrection $link): array {
+                        $document = Typer::assertInstance($link->correctionDocument()->firstOrFail(), Invoice::class);
+
+                        return [
+                            'id' => $link->getKey(), 'cause' => $link->getCause()->value,
+                            'document_id' => $document->getKey(), 'document_number' => $document->getNumber(),
+                        ];
+                    })->all();
+
+                    return [
+                        'id' => $refund->getKey(), 'amount' => $refund->getAmount(),
+                        'refunded_on' => $refund->getRefundedOn()->toDateString(), 'reason' => $refund->getReason(),
+                        'reference' => $refund->getReference(), 'note' => $refund->getNote(),
+                        'reversed_at' => $refund->getReversedAt()?->toJSON(), 'reversal_reason' => $refund->getReversalReason(),
+                        'recorded_by' => $recordedBy->getEmail(), 'reversed_by' => $reversedBy?->getEmail(),
+                        'corrections' => $corrections,
+                    ];
+                })->all();
+        }
+        unset($paymentData);
+
+        return $history;
+    }
+
+    /**
+     * Return ordered correction lineage for one original advance document.
+     *
+     * @return list<array{id:int,cause:string,refund_id:int|null,corrects_document_id:int,correction_document_id:int,correction_document_number:string|null}>
+     */
+    protected function advanceTaxCorrections(InvoiceAdvanceTaxDocument $link): array
+    {
+        return \array_values($link->corrections()->oldest('created_at')->oldest('id')->get()
+            ->map(static function (InvoiceAdvanceTaxCorrection $correction): array {
+                $document = Typer::assertInstance($correction->correctionDocument()->firstOrFail(), Invoice::class);
+
+                return [
+                    'id' => $correction->getKey(), 'cause' => $correction->getCause()->value,
+                    'refund_id' => $correction->getInvoicePaymentRefundId(),
+                    'corrects_document_id' => $correction->getCorrectsDocumentId(),
+                    'correction_document_id' => $document->getKey(), 'correction_document_number' => $document->getNumber(),
+                ];
+            })->all());
     }
 }
