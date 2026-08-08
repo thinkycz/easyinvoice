@@ -11,7 +11,7 @@ async function register(page: Page) {
     await page.waitForURL(/\/dashboard/);
 }
 
-test('company to paid invoice workflow', async ({ page }) => {
+test('company to invoice payment-ledger workflow', async ({ page }) => {
     await register(page);
     await page.getByRole('link', { name: 'Configure company' }).click();
     await page.getByLabel('Legal name').fill('E2E Issuer s.r.o.');
@@ -76,8 +76,59 @@ test('company to paid invoice workflow', async ({ page }) => {
         page.getByText('client@example.test', { exact: true }),
     ).toBeVisible();
 
+    await page.getByRole('button', { name: 'Add payment' }).first().click();
+    const paymentDialog = page.getByRole('dialog', { name: 'Add payment' });
+    await expect(paymentDialog.getByLabel('Amount')).toHaveValue('1210.00');
+    await paymentDialog.getByLabel('Amount').fill('200.00');
+    await paymentDialog.getByLabel('Reference').fill('BANK-PARTIAL');
+    await page.route(/\/invoices\/\d+\/payments$/, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        await route.continue();
+    });
+    const recordPaymentButton = paymentDialog.getByRole('button', {
+        name: 'Record payment',
+    });
+    await recordPaymentButton.click();
+    await expect(recordPaymentButton).toBeDisabled();
+    await expect(
+        page.getByText('Partially paid', { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText('BANK-PARTIAL', { exact: true })).toBeVisible();
+    await page.unroute(/\/invoices\/\d+\/payments$/);
+
     await page.getByRole('button', { name: 'Mark paid' }).click();
-    await expect(page.getByText('Paid', { exact: true })).toBeVisible();
+    await expect(page.getByText('Settled', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Add payment' }).first().click();
+    await paymentDialog.getByLabel('Amount').fill('10.00');
+    await paymentDialog.getByRole('button', { name: 'Record payment' }).click();
+    await expect(page.getByText('Overpaid', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Reverse payment' }).first().click();
+    const reversalDialog = page.getByRole('dialog', {
+        name: 'Reverse payment',
+    });
+    await reversalDialog
+        .getByLabel('Reversal reason')
+        .fill('Overpayment entered by mistake');
+    await reversalDialog
+        .getByRole('button', { name: 'Confirm reversal' })
+        .click();
+    await expect(page.getByText('Settled', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Reverse payment' }).first().click();
+    await reversalDialog
+        .getByLabel('Reversal reason')
+        .fill('Settlement received on another date');
+    await reversalDialog
+        .getByRole('button', { name: 'Confirm reversal' })
+        .click();
+    await expect(
+        page.getByText('Partially paid', { exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Mark paid' }).click();
+    await expect(page.getByText('Settled', { exact: true })).toBeVisible();
     await expect(
         page.getByRole('button', { name: 'Send invoice' }).first(),
     ).toBeVisible();

@@ -30,6 +30,16 @@
 - Run targeted Pest and Vitest coverage during each phase.
 - Run formatting, architecture/static analysis, unit/feature suites, type-check, build, browser smoke, and rendered PDF inspection.
 
+## Phase 8: Manual invoice email delivery
+
+- Add company-scoped delivery attempts, queued snapshot-PDF sending, editable Czech defaults, and delivery history.
+
+## Phase 9: Payment ledger and partial payments
+
+- Replace the single-payment mutation path with auditable payment records, derived settlement balances, partial and excess payments, and reversible corrections.
+- Preserve the draft/issued/paid lifecycle while deriving unpaid, partial, settled, and overpaid presentation from active payments.
+- Update invoice detail, list filtering, dashboard balances, and email defaults without changing immutable issued PDFs.
+
 ## Implementation Constraints
 
 - Use core scaffolding commands after dependencies are installed, then adapt generated code to the Inertia web conventions.

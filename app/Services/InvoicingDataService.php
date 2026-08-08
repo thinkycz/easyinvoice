@@ -10,6 +10,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Project;
 use Illuminate\Support\Carbon;
+use Thinkycz\LaravelCore\Support\Resolver;
 use Thinkycz\LaravelCore\Support\Typer;
 
 class InvoicingDataService
@@ -74,6 +75,7 @@ class InvoicingDataService
             'total_vat' => $invoice->getTotalVat(), 'total_with_vat' => $invoice->getTotalWithVat(), 'status' => $invoice->getStatus()->value,
             'issued_at' => $invoice->getIssuedAt()?->toJSON(), 'paid_at' => $invoice->getPaidAt()?->toDateString(),
             'overdue' => $invoice->getStatus()->value === 'issued' && $invoice->getDueDate()->lt(Carbon::today()),
+            'payment_summary' => Resolver::resolve(InvoicePaymentService::class)->summary($invoice),
         ];
 
         if ($withItems) {
@@ -82,6 +84,7 @@ class InvoicingDataService
                 'unit_price_without_vat' => $item->getUnitPriceWithoutVat(), 'vat_rate' => $item->getVatRateSnapshot(),
                 'total_without_vat' => $item->getTotalWithoutVat(), 'total_vat' => $item->getTotalVat(), 'total_with_vat' => $item->getTotalWithVat(),
             ])->all();
+            $data['payments'] = Resolver::resolve(InvoicePaymentService::class)->history($invoice);
         }
 
         return $data;

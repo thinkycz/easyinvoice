@@ -42,6 +42,9 @@
     "VAT number is required for VAT payers.": "IČ DPH je pre platcov DPH povinné.",
     "Faktura :number – :company": "Faktura :number – :company",
     "Invoice email default body.": "Dobrý den,\n\nv příloze zasíláme fakturu č. :number na částku :total CZK se splatností :due_date.\n\nS pozdravem\n:company",
+    "Invoice email default body outstanding.": "Dobrý den,\n\nv příloze zasíláme fakturu č. :number. Po započtení přijatých plateb zbývá uhradit :remaining CZK se splatností :due_date.\n\nS pozdravem\n:company",
     "Invoice email queued.": "E-mail s faktúrou bol zaradený na odoslanie.",
-    "Invoice email could not be delivered.": "E-mail s faktúrou sa nepodarilo doručiť."
+    "Invoice email could not be delivered.": "E-mail s faktúrou sa nepodarilo doručiť.",
+    "Payment recorded.": "Platba bola zaznamenaná.",
+    "Payment reversed with invoice shortcut.": "Platba bola vrátená rýchlou akciou faktúry."
 }

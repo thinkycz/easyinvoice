@@ -16,6 +16,7 @@ import type {
     Invoice,
     InvoiceEmailDefaults,
     InvoiceEmailDelivery,
+    InvoicePayment,
 } from '@/types';
 
 const props = defineProps<{
@@ -32,6 +33,21 @@ const emailForm = reactive<InvoiceEmailDefaults>({
     body: props.email_defaults?.body ?? '',
 });
 const emailErrors = reactive<Record<string, string>>({});
+const paymentOpen = ref(false);
+const paymentProcessing = ref(false);
+const paymentErrors = reactive<Record<string, string>>({});
+const paymentForm = reactive({
+    amount: '',
+    paid_on: '',
+    variable_symbol: '',
+    reference: '',
+    note: '',
+});
+const reversalOpen = ref(false);
+const reversalProcessing = ref(false);
+const reversalErrors = reactive<Record<string, string>>({});
+const reversalPayment = ref<InvoicePayment | null>(null);
+const reversalForm = reactive({ reason: '' });
 
 const money = (value: string) =>
     new Intl.NumberFormat('cs-CZ', {
@@ -50,8 +66,82 @@ const paid = () =>
     });
 const undo = () => router.post(`/invoices/${props.invoice.id}/undo-payment`);
 const destroy = () => router.delete(`/invoices/${props.invoice.id}`);
+const clearErrors = (errors: Record<string, string>) => {
+    Object.keys(errors).forEach((key) => delete errors[key]);
+};
+const openPayment = () => {
+    Object.assign(paymentForm, {
+        amount: props.invoice.payment_summary.amount_due,
+        paid_on: new Date().toISOString().slice(0, 10),
+        variable_symbol: props.invoice.variable_symbol ?? '',
+        reference: '',
+        note: '',
+    });
+    clearErrors(paymentErrors);
+    paymentOpen.value = true;
+};
+const closePayment = () => {
+    if (!paymentProcessing.value) {
+        paymentOpen.value = false;
+        clearErrors(paymentErrors);
+    }
+};
+const recordPayment = () => {
+    router.post(`/invoices/${props.invoice.id}/payments`, paymentForm, {
+        preserveScroll: true,
+        onStart: () => {
+            paymentProcessing.value = true;
+            clearErrors(paymentErrors);
+        },
+        onError: (errors) => Object.assign(paymentErrors, errors),
+        onSuccess: () => {
+            paymentOpen.value = false;
+        },
+        onFinish: () => {
+            paymentProcessing.value = false;
+        },
+    });
+};
+const openReversal = (payment: InvoicePayment) => {
+    reversalPayment.value = payment;
+    reversalForm.reason = '';
+    clearErrors(reversalErrors);
+    reversalOpen.value = true;
+};
+const closeReversal = () => {
+    if (!reversalProcessing.value) {
+        reversalOpen.value = false;
+        reversalPayment.value = null;
+        clearErrors(reversalErrors);
+    }
+};
+const reversePayment = () => {
+    if (!reversalPayment.value) {
+        return;
+    }
+
+    router.post(
+        `/invoices/${props.invoice.id}/payments/${reversalPayment.value.id}/reverse`,
+        reversalForm,
+        {
+            preserveScroll: true,
+            onStart: () => {
+                reversalProcessing.value = true;
+                clearErrors(reversalErrors);
+            },
+            onError: (errors) => Object.assign(reversalErrors, errors),
+            onSuccess: () => {
+                reversalOpen.value = false;
+                reversalPayment.value = null;
+            },
+            onFinish: () => {
+                reversalProcessing.value = false;
+            },
+        },
+    );
+};
 const clearEmailErrors = () => {
-    Object.keys(emailErrors).forEach((key) => delete emailErrors[key]);
+    clearErrors(emailErrors);
 };
 const openEmail = () => {
     if (!props.email_defaults) {
@@ -128,14 +218,24 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                         {{ t('invoice_email.send') }}
                     </button>
                     <button
-                        v-if="invoice.status === 'issued'"
+                        v-if="invoice.status !== 'draft'"
+                        class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
+                        @click="openPayment"
+                    >
+                        {{ t('payments.add') }}
+                    </button>
+                    <button
+                        v-if="
+                            invoice.status === 'issued' &&
+                            invoice.payment_summary.amount_due !== '0.00'
+                        "
                         class="rounded-xl bg-primary px-4 py-2 text-xs text-white"
                         @click="paid"
                     >
                         {{ t('invoices.mark_paid') }}
                     </button>
                     <button
-                        v-if="invoice.status === 'paid'"
+                        v-if="invoice.payment_summary.can_undo_mark_paid"
                         class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
                         @click="undo"
                     >
@@ -204,6 +304,144 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
             </Card>
 
             <Card v-if="invoice.status !== 'draft'">
+                <div
+                    class="mb-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                    <div>
+                        <h2 class="font-heading text-lg font-bold">
+                            {{ t('payments.summary') }}
+                        </h2>
+                        <p class="text-xs text-on-surface-variant">
+                            {{ t('payments.summary_description') }}
+                        </p>
+                    </div>
+                    <StatusBadge :status="invoice.payment_summary.state">
+                        {{ t(`status.${invoice.payment_summary.state}`) }}
+                    </StatusBadge>
+                </div>
+                <dl class="grid gap-4 text-sm sm:grid-cols-4">
+                    <div>
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('invoices.total') }}
+                        </dt>
+                        <dd class="font-semibold">
+                            {{ money(invoice.total_with_vat) }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('payments.paid') }}
+                        </dt>
+                        <dd class="font-semibold">
+                            {{ money(invoice.payment_summary.amount_paid) }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('payments.remaining') }}
+                        </dt>
+                        <dd class="font-semibold">
+                            {{ money(invoice.payment_summary.amount_due) }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('payments.overpaid') }}
+                        </dt>
+                        <dd class="font-semibold">
+                            {{ money(invoice.payment_summary.overpaid_amount) }}
+                        </dd>
+                    </div>
+                </dl>
+            </Card>
+
+            <Card v-if="invoice.status !== 'draft'">
+                <div class="mb-4 flex items-center justify-between gap-3">
+                    <div>
+                        <h2 class="font-heading text-lg font-bold">
+                            {{ t('payments.history') }}
+                        </h2>
+                        <p class="text-xs text-on-surface-variant">
+                            {{ t('payments.history_description') }}
+                        </p>
+                    </div>
+                    <Button class="shrink-0" @click="openPayment">
+                        {{ t('payments.add') }}
+                    </Button>
+                </div>
+                <EmptyState
+                    v-if="!invoice.payments?.length"
+                    :title="t('payments.empty')"
+                    :description="t('payments.empty_description')"
+                />
+                <div v-else class="divide-y divide-outline-glass">
+                    <div
+                        v-for="payment in invoice.payments"
+                        :key="payment.id"
+                        class="grid gap-3 py-4 text-xs sm:grid-cols-[1fr_auto] sm:items-center"
+                        :class="payment.reversed_at ? 'opacity-60' : ''"
+                    >
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <strong class="text-sm">
+                                    {{ money(payment.amount) }} ·
+                                    {{ payment.paid_on }}
+                                </strong>
+                                <StatusBadge
+                                    :status="
+                                        payment.reversed_at
+                                            ? 'reversed'
+                                            : payment.source
+                                    "
+                                >
+                                    {{
+                                        payment.reversed_at
+                                            ? t('status.reversed')
+                                            : t(
+                                                  `payments.source.${payment.source}`,
+                                              )
+                                    }}
+                                </StatusBadge>
+                            </div>
+                            <p class="mt-1 text-on-surface-variant">
+                                {{ t('payments.variable_symbol') }}:
+                                {{ payment.variable_symbol || '—' }} ·
+                                {{ t('payments.reference') }}:
+                                {{ payment.reference || '—' }}
+                            </p>
+                            <p v-if="payment.note" class="mt-1">
+                                {{ payment.note }}
+                            </p>
+                            <p
+                                v-if="payment.reversal_reason"
+                                class="mt-1 text-error-red"
+                            >
+                                {{ t('payments.reversal_reason') }}:
+                                {{ payment.reversal_reason }}
+                            </p>
+                        </div>
+                        <div class="text-on-surface-variant sm:text-right">
+                            <div>
+                                {{ t('payments.recorded_by') }}:
+                                {{ payment.recorded_by }}
+                            </div>
+                            <div v-if="payment.reversed_by">
+                                {{ t('payments.reversed_by') }}:
+                                {{ payment.reversed_by }}
+                            </div>
+                            <Button
+                                v-if="!payment.reversed_at"
+                                class="mt-2 border-outline-glass bg-white text-error-red shadow-none"
+                                @click="openReversal(payment)"
+                            >
+                                {{ t('payments.reverse') }}
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            </Card>
+
+            <Card v-if="invoice.status !== 'draft'">
                 <div class="mb-4 flex items-center justify-between gap-3">
                     <div>
                         <h2 class="font-heading text-lg font-bold">
@@ -268,6 +506,183 @@ const deliveryTimestamp = (delivery: InvoiceEmailDelivery) =>
                 {{ t('common.delete') }}
             </button>
         </div>
+
+        <ModalOverlay
+            :open="paymentOpen"
+            labelled-by="invoice-payment-title"
+            panel-class="max-w-xl"
+            @close="closePayment"
+        >
+            <form class="grid gap-4" @submit.prevent="recordPayment">
+                <div>
+                    <h2
+                        id="invoice-payment-title"
+                        class="font-heading text-xl font-bold"
+                    >
+                        {{ t('payments.add') }}
+                    </h2>
+                    <p class="mt-1 text-xs text-on-surface-variant">
+                        {{ t('payments.add_description') }}
+                    </p>
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <Label for="payment-amount" required>
+                            {{ t('payments.amount') }}
+                        </Label>
+                        <Input
+                            id="payment-amount"
+                            v-model="paymentForm.amount"
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            required
+                            :invalid="Boolean(paymentErrors.amount)"
+                            described-by="payment-amount-error"
+                        />
+                        <FieldError
+                            id="payment-amount-error"
+                            :message="paymentErrors.amount"
+                        />
+                    </div>
+                    <div>
+                        <Label for="payment-date" required>
+                            {{ t('payments.paid_on') }}
+                        </Label>
+                        <Input
+                            id="payment-date"
+                            v-model="paymentForm.paid_on"
+                            type="date"
+                            required
+                            :invalid="Boolean(paymentErrors.paid_on)"
+                            described-by="payment-date-error"
+                        />
+                        <FieldError
+                            id="payment-date-error"
+                            :message="paymentErrors.paid_on"
+                        />
+                    </div>
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <Label for="payment-variable-symbol">
+                            {{ t('payments.variable_symbol') }}
+                        </Label>
+                        <Input
+                            id="payment-variable-symbol"
+                            v-model="paymentForm.variable_symbol"
+                            :invalid="Boolean(paymentErrors.variable_symbol)"
+                            described-by="payment-variable-symbol-error"
+                        />
+                        <FieldError
+                            id="payment-variable-symbol-error"
+                            :message="paymentErrors.variable_symbol"
+                        />
+                    </div>
+                    <div>
+                        <Label for="payment-reference">
+                            {{ t('payments.reference') }}
+                        </Label>
+                        <Input
+                            id="payment-reference"
+                            v-model="paymentForm.reference"
+                            :invalid="Boolean(paymentErrors.reference)"
+                            described-by="payment-reference-error"
+                        />
+                        <FieldError
+                            id="payment-reference-error"
+                            :message="paymentErrors.reference"
+                        />
+                    </div>
+                </div>
+                <div>
+                    <Label for="payment-note">{{ t('fields.notes') }}</Label>
+                    <textarea
+                        id="payment-note"
+                        v-model="paymentForm.note"
+                        :aria-invalid="paymentErrors.note ? 'true' : undefined"
+                        aria-describedby="payment-note-error"
+                        class="min-h-24 w-full rounded-xl border border-outline-glass bg-white p-3 text-xs outline-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
+                    />
+                    <FieldError
+                        id="payment-note-error"
+                        :message="paymentErrors.note"
+                    />
+                </div>
+                <div class="flex justify-end gap-2">
+                    <Button
+                        class="border-outline-glass bg-white text-on-surface shadow-none"
+                        :disabled="paymentProcessing"
+                        @click="closePayment"
+                    >
+                        {{ t('common.cancel') }}
+                    </Button>
+                    <Button type="submit" :disabled="paymentProcessing">
+                        {{
+                            paymentProcessing
+                                ? t('payments.saving')
+                                : t('payments.save')
+                        }}
+                    </Button>
+                </div>
+            </form>
+        </ModalOverlay>
+
+        <ModalOverlay
+            :open="reversalOpen"
+            labelled-by="payment-reversal-title"
+            panel-class="max-w-md"
+            @close="closeReversal"
+        >
+            <form class="grid gap-4" @submit.prevent="reversePayment">
+                <div>
+                    <h2
+                        id="payment-reversal-title"
+                        class="font-heading text-xl font-bold"
+                    >
+                        {{ t('payments.reverse') }}
+                    </h2>
+                    <p class="mt-1 text-xs text-on-surface-variant">
+                        {{ t('payments.reverse_description') }}
+                    </p>
+                </div>
+                <div>
+                    <Label for="payment-reversal-reason" required>
+                        {{ t('payments.reversal_reason') }}
+                    </Label>
+                    <textarea
+                        id="payment-reversal-reason"
+                        v-model="reversalForm.reason"
+                        required
+                        :aria-invalid="
+                            reversalErrors.reason ? 'true' : undefined
+                        "
+                        aria-describedby="payment-reversal-reason-error"
+                        class="min-h-24 w-full rounded-xl border border-outline-glass bg-white p-3 text-xs outline-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
+                    />
+                    <FieldError
+                        id="payment-reversal-reason-error"
+                        :message="reversalErrors.reason"
+                    />
+                </div>
+                <div class="flex justify-end gap-2">
+                    <Button
+                        class="border-outline-glass bg-white text-on-surface shadow-none"
+                        :disabled="reversalProcessing"
+                        @click="closeReversal"
+                    >
+                        {{ t('common.cancel') }}
+                    </Button>
+                    <Button type="submit" :disabled="reversalProcessing">
+                        {{
+                            reversalProcessing
+                                ? t('payments.reversing')
+                                : t('payments.confirm_reverse')
+                        }}
+                    </Button>
+                </div>
+            </form>
+        </ModalOverlay>
 
         <ModalOverlay
             :open="emailOpen"

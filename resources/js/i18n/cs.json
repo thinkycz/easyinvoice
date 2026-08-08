@@ -192,6 +192,37 @@
         "mark_paid": "Označit jako uhrazenou",
         "undo_payment": "Vrátit úhradu"
     },
+    "payments": {
+        "summary": "Přehled plateb",
+        "summary_description": "Zůstatky se počítají z aktivních záznamů plateb.",
+        "paid": "Uhrazeno",
+        "remaining": "Zbývá uhradit",
+        "overpaid": "Přeplatek",
+        "history": "Historie plateb",
+        "history_description": "Platby a jejich storna zůstávají v auditní historii.",
+        "empty": "Zatím nebyla zaznamenána žádná platba",
+        "empty_description": "Po přijetí peněz zaznamenejte platbu.",
+        "add": "Přidat platbu",
+        "add_description": "Zadejte přijatou částku. Platby nad zbývající zůstatek jsou povolené a označené jako přeplatek.",
+        "amount": "Částka",
+        "paid_on": "Datum platby",
+        "variable_symbol": "Variabilní symbol",
+        "reference": "Reference",
+        "recorded_by": "Zaznamenal",
+        "reversed_by": "Stornoval",
+        "reverse": "Stornovat platbu",
+        "reverse_description": "Platba zůstane v historii a nebude se započítávat do aktivního zůstatku.",
+        "reversal_reason": "Důvod storna",
+        "confirm_reverse": "Potvrdit storno",
+        "save": "Zaznamenat platbu",
+        "saving": "Ukládám…",
+        "reversing": "Stornuji…",
+        "all_states": "Všechny stavy úhrady",
+        "source": {
+            "manual": "Ručně",
+            "mark_paid": "Označeno jako uhrazené"
+        }
+    },
     "invoice_email": {
         "title": "Odeslat fakturu",
         "description": "Upravte českou zprávu a odešlete neměnné PDF faktury.",
@@ -217,7 +248,12 @@
         "closed": "Uzavřený",
         "queued": "Ve frontě",
         "sent": "Odesláno",
-        "failed": "Selhalo"
+        "failed": "Selhalo",
+        "unpaid": "Neuhrazená",
+        "partial": "Částečně uhrazená",
+        "settled": "Uhrazená",
+        "overpaid": "Přeplacená",
+        "reversed": "Stornovaná"
     },
     "errors": {
         "failed_response": "Nepodařilo se vygenerovat odpověď. Zkuste to prosím znovu."

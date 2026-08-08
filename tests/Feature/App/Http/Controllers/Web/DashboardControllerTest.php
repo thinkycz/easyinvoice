@@ -2,14 +2,54 @@
 
 declare(strict_types=1);
 
+use App\Enums\InvoicePaymentSourceEnum;
+use App\Enums\InvoiceStatusEnum;
+use App\Models\Client;
+use App\Models\Company;
+use App\Models\Invoice;
 use App\Models\User;
+use App\Services\InvoicePaymentService;
+use Database\Factories\ClientFactory;
+use Database\Factories\CompanyFactory;
+use Database\Factories\InvoiceFactory;
 use Database\Factories\UserFactory;
+use Illuminate\Support\Carbon;
 use Thinkycz\LaravelCore\Support\Typer;
 
 \test('guest is redirected from dashboard to login', function (): void {
     $response = $this->get('/dashboard');
 
     $response->assertRedirect('/login');
+});
+
+\test('dashboard unpaid and overdue metrics use outstanding balances', function (): void {
+    Carbon::setTestNow('2026-09-20 12:00:00');
+    $user = Typer::assertInstance(UserFactory::new()->createOne(), User::class);
+    $company = Typer::assertInstance(CompanyFactory::new()->createOne(), Company::class);
+    $company->users()->attach($user->getKey());
+    $user->forceFill(['active_company_id' => $company->getKey()])->save();
+    $client = Typer::assertInstance(ClientFactory::new()->createOne(['company_id' => $company->getKey()]), Client::class);
+    $overdue = Typer::assertInstance(InvoiceFactory::new()->createOne([
+        'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
+        'number' => '2609201', 'status' => InvoiceStatusEnum::ISSUED->value, 'total_with_vat' => '100.00',
+        'issue_date' => '2026-09-01', 'due_date' => '2026-09-10', 'issued_at' => '2026-09-01 10:00:00',
+    ]), Invoice::class);
+    $current = Typer::assertInstance(InvoiceFactory::new()->createOne([
+        'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
+        'number' => '2609202', 'status' => InvoiceStatusEnum::ISSUED->value, 'total_with_vat' => '200.00',
+        'issue_date' => '2026-09-15', 'due_date' => '2026-09-30', 'issued_at' => '2026-09-15 10:00:00',
+    ]), Invoice::class);
+    $service = new InvoicePaymentService();
+    $service->record($overdue, $company, $user, '40.00', '2026-09-05', InvoicePaymentSourceEnum::MANUAL, null, null, null);
+    $service->record($current, $company, $user, '50.00', '2026-09-16', InvoicePaymentSourceEnum::MANUAL, null, null, null);
+
+    $response = $this->be($user, 'users')->get('/dashboard', $this->inertiaHeaders());
+    $response->assertOk();
+    $response->assertJsonPath('props.metrics.current_month_issued', '300');
+    $response->assertJsonPath('props.metrics.unpaid', '210.00');
+    $response->assertJsonPath('props.metrics.overdue', '60.00');
+    $response->assertJsonPath('props.metrics.overdue_count', 1);
+    Carbon::setTestNow();
 });
 
 \test('authenticated user can view dashboard', function (): void {

@@ -192,6 +192,37 @@
         "mark_paid": "Označiť ako uhradenú",
         "undo_payment": "Vrátiť úhradu"
     },
+    "payments": {
+        "summary": "Prehľad platieb",
+        "summary_description": "Zostatky sa počítajú z aktívnych záznamov platieb.",
+        "paid": "Uhradené",
+        "remaining": "Zostáva uhradiť",
+        "overpaid": "Preplatok",
+        "history": "História platieb",
+        "history_description": "Platby a ich storná zostávajú v auditnej histórii.",
+        "empty": "Zatiaľ nebola zaznamenaná žiadna platba",
+        "empty_description": "Po prijatí peňazí zaznamenajte platbu.",
+        "add": "Pridať platbu",
+        "add_description": "Zadajte prijatú sumu. Platby nad zostávajúci zostatok sú povolené a označené ako preplatok.",
+        "amount": "Suma",
+        "paid_on": "Dátum platby",
+        "variable_symbol": "Variabilný symbol",
+        "reference": "Referencia",
+        "recorded_by": "Zaznamenal",
+        "reversed_by": "Stornoval",
+        "reverse": "Stornovať platbu",
+        "reverse_description": "Platba zostane v histórii a nebude sa započítavať do aktívneho zostatku.",
+        "reversal_reason": "Dôvod storna",
+        "confirm_reverse": "Potvrdiť storno",
+        "save": "Zaznamenať platbu",
+        "saving": "Ukladám…",
+        "reversing": "Stornujem…",
+        "all_states": "Všetky stavy úhrady",
+        "source": {
+            "manual": "Ručne",
+            "mark_paid": "Označené ako uhradené"
+        }
+    },
     "invoice_email": {
         "title": "Odoslať faktúru",
         "description": "Upravte českú správu a odošlite nemenné PDF faktúry.",
@@ -217,7 +248,12 @@
         "closed": "Uzavretý",
         "queued": "Vo fronte",
         "sent": "Odoslané",
-        "failed": "Zlyhalo"
+        "failed": "Zlyhalo",
+        "unpaid": "Neuhradená",
+        "partial": "Čiastočne uhradená",
+        "settled": "Uhradená",
+        "overpaid": "Preplatená",
+        "reversed": "Stornovaná"
     },
     "errors": {
         "failed_response": "Nepodarilo sa vygenerovať odpoveď. Skúste to prosím znova."

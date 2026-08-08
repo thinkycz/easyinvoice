@@ -2,15 +2,45 @@
 
 declare(strict_types=1);
 
+use App\Enums\InvoicePaymentSourceEnum;
+use App\Enums\InvoiceStatusEnum;
 use App\Models\Client;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\User;
+use App\Services\InvoicePaymentService;
 use Database\Factories\ClientFactory;
 use Database\Factories\CompanyFactory;
+use Database\Factories\InvoiceFactory;
 use Database\Factories\UserFactory;
 use Illuminate\Support\Facades\Storage;
 use Thinkycz\LaravelCore\Support\Typer;
+
+\test('invoice list filters by derived settlement state', function (): void {
+    $user = Typer::assertInstance(UserFactory::new()->createOne(), User::class);
+    $company = Typer::assertInstance(CompanyFactory::new()->createOne(), Company::class);
+    $company->users()->attach($user->getKey());
+    $user->forceFill(['active_company_id' => $company->getKey()])->save();
+    $client = Typer::assertInstance(ClientFactory::new()->createOne(['company_id' => $company->getKey()]), Client::class);
+    $unpaid = Typer::assertInstance(InvoiceFactory::new()->createOne([
+        'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
+        'number' => '2609101', 'status' => InvoiceStatusEnum::ISSUED->value, 'total_with_vat' => '100.00', 'issued_at' => '2026-09-01 10:00:00',
+    ]), Invoice::class);
+    $partial = Typer::assertInstance(InvoiceFactory::new()->createOne([
+        'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
+        'number' => '2609102', 'status' => InvoiceStatusEnum::ISSUED->value, 'total_with_vat' => '100.00', 'issued_at' => '2026-09-01 10:00:00',
+    ]), Invoice::class);
+    $service = new InvoicePaymentService();
+    $service->record($partial, $company, $user, '25.00', '2026-09-05', InvoicePaymentSourceEnum::MANUAL, null, null, null);
+
+    $response = $this->be($user, 'users')->get('/invoices?settlement=partial', $this->inertiaHeaders());
+    $response->assertOk();
+    $response->assertJsonPath('props.filters.settlement', 'partial');
+    $response->assertJsonCount(1, 'props.invoices.data');
+    $response->assertJsonPath('props.invoices.data.0.id', $partial->getKey());
+    $response->assertJsonPath('props.invoices.data.0.payment_summary.amount_due', '75.00');
+    \expect($unpaid->getKey())->not->toBe($partial->getKey());
+});
 
 \test('invoice completes draft issue pdf paid and reversal lifecycle', function (): void {
     Storage::fake('private');
@@ -31,11 +61,17 @@ use Thinkycz\LaravelCore\Support\Typer;
     $this->be($user, 'users')->post('/invoices/' . $invoice->getKey() . '/issue')->assertRedirect();
     $invoice->refresh();
     \expect($invoice->getNumber())->toBe('2608001')->and($invoice->getCompanySnapshot())->not->toBeNull();
-    $this->be($user, 'users')->get('/invoices/' . $invoice->getKey() . '/pdf')->assertOk()->assertHeader('content-type', 'application/pdf');
+    $pdfBeforePayment = $this->be($user, 'users')->get('/invoices/' . $invoice->getKey() . '/pdf');
+    $pdfBeforePayment->assertOk()->assertHeader('content-type', 'application/pdf');
     $this->be($user, 'users')->post('/invoices/' . $invoice->getKey() . '/mark-paid', ['paid_at' => '2026-08-10'])->assertRedirect();
     \expect($invoice->fresh()?->getStatus()->value)->toBe('paid');
+    $pdfAfterPayment = $this->be($user, 'users')->get('/invoices/' . $invoice->getKey() . '/pdf');
+    $pdfAfterPayment->assertOk();
+    \expect($pdfAfterPayment->getContent())->toBe($pdfBeforePayment->getContent());
     $this->be($user, 'users')->post('/invoices/' . $invoice->getKey() . '/undo-payment')->assertRedirect();
     \expect($invoice->fresh()?->getStatus()->value)->toBe('issued');
+    $pdfAfterReversal = $this->be($user, 'users')->get('/invoices/' . $invoice->getKey() . '/pdf');
+    \expect($pdfAfterReversal->getContent())->toBe($pdfBeforePayment->getContent());
 });
 
 \test('invoice identifiers are hidden across companies', function (): void {

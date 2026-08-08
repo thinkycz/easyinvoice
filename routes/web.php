@@ -19,6 +19,7 @@ use App\Http\Controllers\Web\Invoicing\ClientController;
 use App\Http\Controllers\Web\Invoicing\CompanyController;
 use App\Http\Controllers\Web\Invoicing\InvoiceController;
 use App\Http\Controllers\Web\Invoicing\InvoiceEmailController;
+use App\Http\Controllers\Web\Invoicing\InvoicePaymentController;
 use App\Http\Controllers\Web\Invoicing\ProjectController;
 use App\Http\Controllers\Web\Settings\SettingsController;
 use App\Http\Middleware\EnsureInertiaUserIsAuthenticated;
@@ -90,6 +91,8 @@ Resolver::resolveRouteRegistrar()
         $router->post('invoices/{invoice}/issue', [InvoiceController::class, 'issue']);
         $router->post('invoices/{invoice}/mark-paid', [InvoiceController::class, 'markPaid']);
         $router->post('invoices/{invoice}/undo-payment', [InvoiceController::class, 'undoPayment']);
+        $router->post('invoices/{invoice}/payments', [InvoicePaymentController::class, 'store']);
+        $router->post('invoices/{invoice}/payments/{payment}/reverse', [InvoicePaymentController::class, 'reverse']);
         $router->get('invoices/{invoice}/pdf', [InvoiceController::class, 'pdf']);
         $router->post('invoices/{invoice}/emails', [InvoiceEmailController::class, 'store']);
 

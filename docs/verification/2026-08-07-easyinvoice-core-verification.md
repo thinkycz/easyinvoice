@@ -4,7 +4,9 @@
 
 The MVP supports the complete company → client → optional project → draft → issue → snapshot PDF → paid/reversed workflow, while preserving the existing assistant, conversations, authentication, locale switching, and settings.
 
-Phase 8 adds repeatable manual email delivery for issued and paid invoices, using editable Czech defaults, the immutable private PDF, queued after-commit sending, and company-scoped attempt history. The implementation is ready for review.
+Phase 8 adds repeatable manual email delivery for issued and paid invoices, using editable Czech defaults, the immutable private PDF, queued after-commit sending, and company-scoped attempt history.
+
+Phase 9 replaces flag-only payment handling with a company-scoped, append-only ledger. It supports partial payments, exact settlement, overpayments, audited reversals, deterministic settlement dates, safe mark-paid/undo shortcuts, remaining-balance dashboard totals, and settlement filters. The implementation is ready for review.
 
 ## Fresh evidence
 
@@ -22,6 +24,11 @@ Phase 8 adds repeatable manual email delivery for issued and paid invoices, usin
 - Vue `npm run type-check`: passed after the composer/history implementation.
 - Browser runtime verification: issue → compose → send → history → resend → paid resend eligibility passed; two deliveries rendered newest-first with no application console errors.
 - Final `make fix` and `make check`: passed; PHPStan, formatting, audits, type-check, production build, 26 Vitest tests, and 206 Pest tests with 5,067 assertions completed successfully. The only warning is the pre-existing risky no-op index-controller architecture case.
+- Payment-focused controller, service, migration, dashboard, invoice, email, and parity checks: 18 tests and 130 assertions passed.
+- Local MySQL migration: `2026_08_08_044209_create_invoice_payments_table` ran successfully in batch 3; the existing paid runtime invoice appeared as settled through its backfilled ledger entry.
+- Payment-ledger browser workflow: created and issued an invoice, recorded a 400 CZK partial payment, verified 600 CZK remaining and the Czech remaining-balance email default, settled with the shortcut, added a 50 CZK overpayment, reversed it with an audit reason, reversed settlement back to partial, then settled the exact remainder again.
+- Payment browser regressions: settlement filtering, Assistant, and Settings loaded successfully; browser diagnostics contained no warnings or errors.
+- Final phase 9 `make fix` and `make check`: passed; PHPStan, formatting, dependency audits, type-check, production build, 26 Vitest tests, and 218 Pest tests with 5,557 assertions completed successfully. The only warning is the pre-existing risky no-op index-controller architecture case.
 
 ## Covered invariants
 
@@ -32,7 +39,13 @@ Phase 8 adds repeatable manual email delivery for issued and paid invoices, usin
 - Only drafts can change or be deleted.
 - Issue locks the draft, allocates `YYMMNNN`, records snapshots, and makes the invoice immutable.
 - PDF content uses snapshots and is stored on the private disk.
-- Payment and reversal allow only valid lifecycle transitions.
+- Payment totals use integer cents and derive unpaid, partial, settled, and overpaid independently from document lifecycle status.
+- Payments are append-only; corrections retain the original row plus reversing user, timestamp, and reason.
+- Invoice lifecycle and `paid_at` are recalculated from active payments, including backdated payments and reversals.
+- Mark-paid records only the outstanding balance, and undo is limited to one sole active shortcut payment.
+- Cross-company payment and invoice identifiers remain hidden; drafts reject payment mutations.
+- Dashboard unpaid and overdue amounts sum remaining balances while counts remain invoice counts.
+- Payment and reversal do not change issued PDF bytes, snapshots, totals, numbering, or email-delivery records.
 - Overdue is derived from an issued invoice whose due date is before today.
 - Draft invoices cannot be emailed; issued and paid invoices can be sent repeatedly without lifecycle changes.
 - Each attempt stores its recipient, Reply-To, exact subject/body, initiating user, and queued/sent/failed state.
@@ -42,4 +55,4 @@ Phase 8 adds repeatable manual email delivery for issued and paid invoices, usin
 
 ## Remaining scope
 
-CC/BCC, contacts, reusable templates, automatic sends, reminders, provider webhooks, bounce tracking, and public invoice links remain deferred.
+Payment editing/deletion, refunds, receipts, attachments, payment emails, and bank matching remain deferred. The next slice is credit notes and cancellation; proformas and advance invoices follow after the corrective-document model is stable. CC/BCC, contacts, reusable templates, automatic sends, reminders, provider webhooks, bounce tracking, and public invoice links also remain deferred.

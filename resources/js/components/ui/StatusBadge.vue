@@ -4,13 +4,15 @@ const props = defineProps<{ status: string }>();
 const tone = computed(() =>
     props.status === 'paid' ||
     props.status === 'active' ||
-    props.status === 'sent'
+    props.status === 'sent' ||
+    props.status === 'settled'
         ? 'bg-emerald-100 text-emerald-800'
         : props.status === 'issued' ||
             props.status === 'paused' ||
-            props.status === 'queued'
+            props.status === 'queued' ||
+            props.status === 'partial'
           ? 'bg-amber-100 text-amber-800'
-          : props.status === 'failed'
+          : props.status === 'failed' || props.status === 'overpaid'
             ? 'bg-red-100 text-red-800'
             : 'bg-slate-100 text-slate-700',
 );

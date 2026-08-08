@@ -192,6 +192,37 @@
         "mark_paid": "Mark paid",
         "undo_payment": "Undo payment"
     },
+    "payments": {
+        "summary": "Payment summary",
+        "summary_description": "Balances are calculated from active payment records.",
+        "paid": "Paid",
+        "remaining": "Remaining",
+        "overpaid": "Overpaid",
+        "history": "Payment history",
+        "history_description": "Payments and reversals are retained as an audit trail.",
+        "empty": "No payments recorded",
+        "empty_description": "Record a payment when money is received.",
+        "add": "Add payment",
+        "add_description": "Enter the received amount. Payments above the remaining balance are allowed and flagged.",
+        "amount": "Amount",
+        "paid_on": "Payment date",
+        "variable_symbol": "Variable symbol",
+        "reference": "Reference",
+        "recorded_by": "Recorded by",
+        "reversed_by": "Reversed by",
+        "reverse": "Reverse payment",
+        "reverse_description": "The payment remains in history and is excluded from active balances.",
+        "reversal_reason": "Reversal reason",
+        "confirm_reverse": "Confirm reversal",
+        "save": "Record payment",
+        "saving": "Recording…",
+        "reversing": "Reversing…",
+        "all_states": "All settlement states",
+        "source": {
+            "manual": "Manual",
+            "mark_paid": "Mark paid"
+        }
+    },
     "invoice_email": {
         "title": "Send invoice",
         "description": "Edit the Czech message and send the immutable invoice PDF.",
@@ -217,7 +248,12 @@
         "closed": "Closed",
         "queued": "Queued",
         "sent": "Sent",
-        "failed": "Failed"
+        "failed": "Failed",
+        "unpaid": "Unpaid",
+        "partial": "Partially paid",
+        "settled": "Settled",
+        "overpaid": "Overpaid",
+        "reversed": "Reversed"
     },
     "errors": {
         "failed_response": "Failed to generate response. Please try again."

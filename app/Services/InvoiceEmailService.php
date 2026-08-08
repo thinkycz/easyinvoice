@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\InvoicePaymentStateEnum;
 use App\Models\Invoice;
 use App\Models\InvoiceEmailDelivery;
 use App\Models\User;
+use Thinkycz\LaravelCore\Support\Resolver;
 use Thinkycz\LaravelCore\Support\Typer;
 
 class InvoiceEmailService
@@ -22,6 +24,8 @@ class InvoiceEmailService
         $client = Typer::assertArray($invoice->getClientSnapshot());
         $companyName = Typer::assertString($company['legal_name'] ?? null);
         $number = Typer::assertString($invoice->getNumber());
+        $summary = Resolver::resolve(InvoicePaymentService::class)->summary($invoice);
+        $isPartial = $summary['state'] === InvoicePaymentStateEnum::PARTIAL->value;
 
         return [
             'recipient' => Typer::assertNullableString($client['email'] ?? null) ?? '',
@@ -29,9 +33,10 @@ class InvoiceEmailService
                 'number' => $number,
                 'company' => $companyName,
             ])),
-            'body' => Typer::assertString(\__('Invoice email default body.', [
+            'body' => Typer::assertString(\__($isPartial ? 'Invoice email default body outstanding.' : 'Invoice email default body.', [
                 'number' => $number,
                 'total' => \number_format((float) $invoice->getTotalWithVat(), 2, ',', ' '),
+                'remaining' => \number_format((float) $summary['amount_due'], 2, ',', ' '),
                 'due_date' => $invoice->getDueDate()->format('d. m. Y'),
                 'company' => $companyName,
             ])),

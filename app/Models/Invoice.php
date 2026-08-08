@@ -176,6 +176,11 @@ class Invoice extends BaseModel
     public function items(): HasMany { return $this->hasMany(InvoiceItem::class)->orderBy('order_index'); }
 
     /**
+     * @return HasMany<InvoicePayment, $this>
+     */
+    public function payments(): HasMany { return $this->hasMany(InvoicePayment::class)->orderBy('paid_on')->orderBy('id'); }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

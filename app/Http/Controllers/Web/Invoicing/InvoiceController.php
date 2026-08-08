@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Invoicing;
 
+use App\Enums\InvoicePaymentStateEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Enums\VatRateEnum;
 use App\Http\Controllers\Web\Concerns\ResolvesInvoicingScopeTrait;
@@ -16,6 +17,7 @@ use App\Models\User;
 use App\Services\InvoiceDraftService;
 use App\Services\InvoiceEmailService;
 use App\Services\InvoiceIssueService;
+use App\Services\InvoicePaymentService;
 use App\Services\InvoicePdfService;
 use App\Services\InvoicingDataService;
 use Illuminate\Http\RedirectResponse;
@@ -44,16 +46,27 @@ class InvoiceController
         $search = Typer::mustParseNullableString($request->query('search'));
         $status = Typer::mustParseNullableString($request->query('status'));
         $clientId = Typer::parseNullableInt($request->query('client_id'));
+        $settlement = Typer::mustParseNullableString($request->query('settlement'));
         $query = Invoice::query()->where('company_id', $this->activeCompany()->getKey())->latest('issue_date');
         if ($search !== null && $search !== '') { Invoice::scopeSearch($query, $search); }
         if ($status !== null && $status !== '') { $query->where('status', $status); }
         if ($clientId !== null) { $query->where('client_id', $clientId); }
+        if ($settlement !== null && \in_array($settlement, InvoicePaymentStateEnum::values(), true)) {
+            $paid = '(SELECT COALESCE(SUM(invoice_payments.amount), 0) FROM invoice_payments WHERE invoice_payments.invoice_id = invoices.id AND invoice_payments.company_id = invoices.company_id AND invoice_payments.reversed_at IS NULL)';
+            $query->whereIn('status', [InvoiceStatusEnum::ISSUED->value, InvoiceStatusEnum::PAID->value]);
+            match (InvoicePaymentStateEnum::from($settlement)) {
+                InvoicePaymentStateEnum::UNPAID => $query->whereRaw($paid . ' = 0'),
+                InvoicePaymentStateEnum::PARTIAL => $query->whereRaw($paid . ' > 0 AND ' . $paid . ' < invoices.total_with_vat'),
+                InvoicePaymentStateEnum::SETTLED => $query->whereRaw($paid . ' = invoices.total_with_vat'),
+                InvoicePaymentStateEnum::OVERPAID => $query->whereRaw($paid . ' > invoices.total_with_vat'),
+            };
+        }
         $paginator = $query->paginate(20)->withQueryString();
         $paginator->through(fn(Invoice $invoice): array => Resolver::resolve(InvoicingDataService::class)->invoice($invoice));
 
         return Inertia::render('invoices/Index', [
-            'invoices' => $paginator, 'filters' => ['search' => $search, 'status' => $status, 'client_id' => $clientId],
-            'clients' => $this->clientOptions(), 'statuses' => InvoiceStatusEnum::values(),
+            'invoices' => $paginator, 'filters' => ['search' => $search, 'status' => $status, 'client_id' => $clientId, 'settlement' => $settlement],
+            'clients' => $this->clientOptions(), 'statuses' => InvoiceStatusEnum::values(), 'settlement_states' => InvoicePaymentStateEnum::values(),
         ]);
     }
 
@@ -183,7 +196,12 @@ class InvoiceController
         $validated = $this->validateRequest($request, ['paid_at' => $validity->paidAt()->required()->toArray()]);
         $invoice = $this->scopedInvoice();
         if ($invoice->getStatus() !== InvoiceStatusEnum::ISSUED) { throw new ConflictHttpException('Only issued invoices may be paid.'); }
-        $invoice->update(['status' => InvoiceStatusEnum::PAID->value, 'paid_at' => $validated->assertString('paid_at')]);
+        Resolver::resolve(InvoicePaymentService::class)->markPaid(
+            $invoice,
+            $this->activeCompany(),
+            User::mustAuth(),
+            $validated->assertString('paid_at'),
+        );
         Inertia::flash('success', \__('Invoice marked paid.'));
 
         return Resolver::resolveRedirector()->back();
@@ -195,8 +213,7 @@ class InvoiceController
     public function undoPayment(): RedirectResponse
     {
         $invoice = $this->scopedInvoice();
-        if ($invoice->getStatus() !== InvoiceStatusEnum::PAID) { throw new ConflictHttpException('Only paid invoices may be reopened.'); }
-        $invoice->update(['status' => InvoiceStatusEnum::ISSUED->value, 'paid_at' => null]);
+        Resolver::resolve(InvoicePaymentService::class)->undoMarkPaid($invoice, $this->activeCompany(), User::mustAuth());
         Inertia::flash('success', \__('Payment reversed.'));
 
         return Resolver::resolveRedirector()->back();

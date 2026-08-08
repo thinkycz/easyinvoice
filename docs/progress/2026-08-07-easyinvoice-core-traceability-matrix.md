@@ -21,4 +21,10 @@
 | R17    | Issued and paid invoices support repeatable manual email |     8 | done   | controller feature tests            |
 | R18    | Email attempts are company-scoped and auditable          |     8 | done   | ownership + history tests           |
 | R19    | Queued email uses configured sender and snapshot PDF     |     8 | done   | notification + PDF tests            |
-| R20    | Composer and history use the existing app design/i18n    |     8 | done   | type-check; browser check pending   |
+| R20    | Composer and history use the existing app design/i18n    |     8 | done   | type-check + browser workflow       |
+| R21    | Issued invoices accept multiple auditable payments       |     9 | done   | service + controller + browser      |
+| R22    | Settlement is derived as unpaid/partial/settled/overpaid |     9 | done   | fixed-point fixtures + browser      |
+| R23    | Payment corrections retain a reversal audit trail        |     9 | done   | reversal ownership/state/history    |
+| R24    | Existing paid invoices retain behavior after backfill    |     9 | done   | migration test + MySQL runtime      |
+| R25    | Invoice list/dashboard use outstanding balances          |     9 | done   | Inertia/controller + filter browser |
+| R26    | Issued PDFs remain immutable across payment changes      |     9 | done   | PDF byte regression                 |

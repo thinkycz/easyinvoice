@@ -115,7 +115,18 @@ const money = (value: string) =>
                                 <strong>{{
                                     money(invoice.total_with_vat)
                                 }}</strong
-                                ><StatusBadge :status="invoice.status" />
+                                ><StatusBadge
+                                    :status="
+                                        invoice.status === 'draft'
+                                            ? invoice.status
+                                            : invoice.payment_summary.state
+                                    "
+                                    >{{
+                                        t(
+                                            `status.${invoice.status === 'draft' ? invoice.status : invoice.payment_summary.state}`,
+                                        )
+                                    }}</StatusBadge
+                                >
                             </div>
                         </Link>
                     </div>

@@ -65,6 +65,31 @@ export interface InvoiceItem {
     total_with_vat?: string;
 }
 
+export type InvoicePaymentSource = 'manual' | 'mark_paid';
+export type InvoicePaymentState = 'unpaid' | 'partial' | 'settled' | 'overpaid';
+
+export interface InvoicePaymentSummary {
+    amount_paid: string;
+    amount_due: string;
+    overpaid_amount: string;
+    state: InvoicePaymentState;
+    can_undo_mark_paid: boolean;
+}
+
+export interface InvoicePayment {
+    id: number;
+    amount: string;
+    paid_on: string;
+    source: InvoicePaymentSource;
+    variable_symbol: string | null;
+    reference: string | null;
+    note: string | null;
+    reversed_at: string | null;
+    reversal_reason: string | null;
+    recorded_by: string;
+    reversed_by: string | null;
+}
+
 export interface Invoice {
     id: number;
     client_id: number;
@@ -85,7 +110,9 @@ export interface Invoice {
     issued_at: string | null;
     paid_at: string | null;
     overdue: boolean;
+    payment_summary: InvoicePaymentSummary;
     items?: InvoiceItem[];
+    payments?: InvoicePayment[];
 }
 
 export type InvoiceEmailStatus = 'queued' | 'sent' | 'failed';
