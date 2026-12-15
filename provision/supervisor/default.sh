@@ -5,7 +5,7 @@ set -euo pipefail
 connection=${1:-${WORKER_CONNECTION:-redis}}
 timeout=${5:-${WORKER_TIMEOUT:-300}}
 if [[ "$connection" == redis ]]; then
-    retry_after=$(php -r '
+    retry_after=$(php8.5 -r '
         require "vendor/autoload.php";
         $app = require "bootstrap/app.php";
         $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
@@ -17,7 +17,7 @@ if [[ "$connection" == redis ]]; then
     fi
 fi
 
-exec php artisan queue:work "$connection" \
+exec php8.5 artisan queue:work "$connection" \
     --tries="${2:-${WORKER_TRIES:-3}}" --sleep="${3:-${WORKER_SLEEP:-3}}" \
     --memory="${4:-${WORKER_MEMORY:-128}}" --timeout="$timeout" \
     --queue="${6:-${WORKER_QUEUE:-default}}" --max-time="${7:-${WORKER_MAX_TIME:-3600}}" \

@@ -143,7 +143,7 @@ class FakturoidImportService
         while (($values = \fgetcsv($stream, 0, $sep, '"', '')) !== false){
             if ($values === [null]){continue; }
             if (\count($values) !== \count($keys) || \count($contacts) >= 2000){$this->invalid(); }
-            $row = \array_combine($keys, \array_map(static fn(string|null $v): string => \trim($v ?? ''), $values));
+            $row = \array_combine($keys, \array_map(static fn(string|null $v): string => \mb_trim($v ?? ''), $values));
             $contact = ['name' => $row['name'] ?? $row['nazev'] ?? $row['jmeno'] ?? '', 'street' => $row['street'] ?? $row['ulice'] ?? '', 'city' => $row['city'] ?? $row['mesto'] ?? '', 'postal_code' => $row['zip'] ?? $row['psc'] ?? '', 'country_code' => \mb_strtoupper($row['country'] ?? $row['zeme'] ?? 'CZ'), 'registration_number' => $row['registration_no'] ?? $row['ico'] ?? '', 'vat_number' => $row['vat_no'] ?? $row['dic'] ?? '', 'email' => $row['email'] ?? $row['e_mail'] ?? '', 'phone' => $row['phone'] ?? $row['telefon'] ?? ''];
             foreach (['name' => 255, 'street' => 255, 'city' => 120, 'postal_code' => 16, 'registration_number' => 20, 'vat_number' => 24, 'email' => 255, 'phone' => 40] as $field => $max){
                 if ($max < \mb_strlen($contact[$field])){$this->invalid(); }
@@ -168,7 +168,7 @@ class FakturoidImportService
         foreach ($xml->getElementsByTagName('invoice') as $node){
             $data = [];
             foreach ($node->childNodes as $child){
-                if ($child instanceof DOMElement){$data[\str_replace('-', '_', $child->localName ?? '')] = \trim($child->textContent); }
+                if ($child instanceof DOMElement){$data[\str_replace('-', '_', $child->localName ?? '')] = \mb_trim($child->textContent); }
             }
             $number = $data['number'] ?? '';
             $date = $data['issued_on'] ?? $data['issue_date'] ?? '';

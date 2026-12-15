@@ -4,7 +4,7 @@ EasyInvoice opens the invoice editor directly. Guests can issue invoices, record
 
 ## Deploying the first release
 
-Build in a fresh release directory. Keep both lockfiles and the local package under `packages/thinkycz/laravel-core`. Use PHP 8.3 CLI and FPM with Composer 2, PDO MySQL, GD, ZIP, DOM, mbstring and phpredis. Enable PCNTL on the worker CLI. The build needs Node.js 22.12+ and npm. Use MySQL 8 and Redis.
+Build in a fresh release directory. Keep both lockfiles and the local package under `packages/thinkycz/laravel-core`. Use PHP 8.5 CLI and FPM with Composer 2, PDO MySQL, GD, ZIP, DOM, mbstring and phpredis. Enable PCNTL on the worker CLI. The build needs Node.js 22.12+ and npm. Use MySQL 8 and Redis.
 
 1. Back up the database and private files before upgrading. Mount persistent writable storage at `storage` and make `bootstrap/cache` writable. Serve only `public` over HTTPS. Keep the cached configuration private.
 2. Inject the following settings into the build and runtime from your secret manager. The production target supports injected variables without a dotenv file.

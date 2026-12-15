@@ -180,3 +180,11 @@ $forbiddenFunctions = [
         }
     }
 });
+
+\test('the scheduler and queue worker target the PHP version required by Composer', function (): void {
+    $manifest = \json_decode((string) \file_get_contents(\base_path('composer.json')), true, flags: \JSON_THROW_ON_ERROR);
+    $binary = 'php' . \implode('.', \array_slice(\explode('.', \mb_ltrim($manifest['require']['php'], '^')), 0, 2));
+
+    \expect(\file_get_contents(\base_path('artisan')))->toStartWith("#!/usr/bin/env {$binary}\n")
+        ->and(\file_get_contents(\base_path('provision/supervisor/default.sh')))->toContain("exec {$binary} artisan queue:work", "{$binary} -r");
+});

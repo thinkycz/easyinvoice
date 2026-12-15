@@ -7,7 +7,7 @@
 
 ## Stack and runtime
 
-- Laravel 13 on PHP 8.3.
+- Laravel 13 on PHP 8.5.
 - Inertia 3, Vue 3 Composition API, TypeScript, Tailwind 4, Vite.
 - Local package dependency: `packages/thinkycz/laravel-core`.
 - Authentication uses the core `database_token` guard and HTTP-only cookies.
@@ -84,7 +84,7 @@ The Laravel Boost guidelines are specifically curated by Laravel maintainers for
 
 This application is a Laravel application and its main Laravel ecosystems package & versions are below. You are an expert with them all. Ensure you abide by these specific packages & versions.
 
-- php - 8.3
+- php - 8.5
 - inertiajs/inertia-laravel (INERTIA_LARAVEL) - v3
 - laravel/ai (AI) - v0
 - laravel/framework (LARAVEL) - v13

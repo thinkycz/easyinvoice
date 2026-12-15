@@ -262,7 +262,7 @@ class WorkspaceController
                 if ($field('cisloOrientacni') !== '') { $number .= '/' . $field('cisloOrientacni') . $field('cisloOrientacniPismeno'); }
 
                 return ['registration_number' => $ico, 'name' => $name, 'city' => $field('nazevObce'), 'postal_code' => $field('psc'),
-                    'street' => \trim(($field('nazevUlice') !== '' ? $field('nazevUlice') : $field('nazevCastiObce')) . ' ' . $number)];
+                    'street' => \mb_trim(($field('nazevUlice') !== '' ? $field('nazevUlice') : $field('nazevCastiObce')) . ' ' . $number)];
             });
         } catch (ConnectionException) { return new JsonResponse([], 503); }
 

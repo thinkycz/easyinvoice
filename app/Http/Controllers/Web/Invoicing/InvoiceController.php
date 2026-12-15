@@ -138,7 +138,7 @@ class InvoiceController
         } catch (ConnectionException) { return new JsonResponse([], 503); }
         if (\preg_match('/^(\\d\\d\\.\\d\\d\\.\\d{4})/', $text, $header) === 1) {
             foreach (\explode("\n", $text) as $line) {
-                $values = \explode('|', \trim($line));
+                $values = \explode('|', \mb_trim($line));
                 if (($values[3] ?? null) === $currency && $values[2] === '1' && isset($values[4]) && \preg_match('/^\\d+,\\d+$/D', $values[4]) === 1) {
                     $day = Carbon::parse($header[1])->toDateString();
                     $rate = \str_replace(',', '.', $values[4]);

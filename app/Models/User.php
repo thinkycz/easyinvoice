@@ -50,7 +50,7 @@ class User extends BaseUser implements MustVerifyEmail
             $this->getTable(),
             Typer::assertString($token),
             $this->getEmail(),
-            \rtrim(Config::inject()->assertString('app.url'), '/') . '/reset-password',
+            \mb_rtrim(Config::inject()->assertString('app.url'), '/') . '/reset-password',
         )->locale($this->preferredLocale()));
     }
 
@@ -64,7 +64,7 @@ class User extends BaseUser implements MustVerifyEmail
             $this->getTable(),
             EmailBrokerService::inject()->store($this->getTable(), $this->getEmail()),
             $this->getEmail(),
-            \rtrim(Config::inject()->assertString('app.url'), '/') . '/email/verify',
+            \mb_rtrim(Config::inject()->assertString('app.url'), '/') . '/email/verify',
         )->locale($this->preferredLocale()));
     }
 

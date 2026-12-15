@@ -7,7 +7,7 @@ use Thinkycz\LaravelCore\Support\Env;
 $env = Env::inject();
 
 return [
-    'enabled' => $env->appEnvIs(['testing']) || ($env->appEnvIs(['local']) && \trim($env->parseNullableString('OPENROUTER_API_KEY') ?? '') !== ''),
+    'enabled' => $env->appEnvIs(['testing']) || ($env->appEnvIs(['local']) && \mb_trim($env->parseNullableString('OPENROUTER_API_KEY') ?? '') !== ''),
     /*
     |--------------------------------------------------------------------------
     | Default AI Provider Names
