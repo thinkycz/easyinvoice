@@ -7,10 +7,10 @@ namespace App\Http\Controllers\Api\Password;
 use App\Enums\GuardEnum;
 use App\Models\User;
 use Illuminate\Contracts\Auth\PasswordBroker;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Thinkycz\LaravelCore\Http\ApiFormRequest;
-use Thinkycz\LaravelCore\Models\BaseUser;
 use Thinkycz\LaravelCore\Routing\AutomaticController;
 use Thinkycz\LaravelCore\Support\Config;
 use Thinkycz\LaravelCore\Support\Parser;
@@ -37,33 +37,38 @@ class PasswordResetController extends AutomaticController
 
         $user = Typer::assertNullableInstance($userProvider->retrieveByCredentials([
             'email' => $validated->assertString('email'),
-        ]), BaseUser::class);
+        ]), User::class);
 
-        if ($user instanceof BaseUser === false) {
+        if ($user instanceof User === false) {
             $request->thrower()
                 ->error('email', PasswordBroker::INVALID_USER)
                 ->throw();
         }
 
-        $tokenExists = $passwordBroker->tokenExists($user, $validated->assertString('token'));
+        $user = DB::transaction(static function () use ($user, $passwordBroker, $validated, $request, $userProvider): User {
+            $user = User::query()->whereKey($user->getKey())->where('email', $validated->assertString('email'))->lockForUpdate()->firstOrFail();
+            $tokenExists = $passwordBroker->tokenExists($user, $validated->assertString('token'));
 
-        if ($tokenExists === false) {
-            $request->thrower()
-                ->error('token', PasswordBroker::INVALID_TOKEN)
-                ->throw();
-        }
+            if ($tokenExists === false) {
+                $request->thrower()
+                    ->error('token', PasswordBroker::INVALID_TOKEN)
+                    ->throw();
+            }
 
-        $user->update([
-            'password' => $validated->assertString('password'),
-        ]);
+            $user->update([
+                'password' => $validated->assertString('password'),
+            ]);
 
-        if ($user->getRememberToken() !== '') {
-            $userProvider->updateRememberToken($user, Str::random(60));
-        }
+            if ($user->getRememberToken() !== '') {
+                $userProvider->updateRememberToken($user, Str::random(60));
+            }
 
-        $user->databaseTokens()->getQuery()->delete();
+            $user->databaseTokens()->getQuery()->delete();
 
-        $passwordBroker->deleteToken($user);
+            $passwordBroker->deleteToken($user);
+
+            return $user;
+        });
 
         Resolver::resolveDatabaseTokenGuard($user->getTable())->login($user);
 

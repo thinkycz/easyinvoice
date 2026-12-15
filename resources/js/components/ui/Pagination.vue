@@ -16,8 +16,8 @@ const { t } = useI18n();
             :href="previous"
             preserve-state
             class="text-primary"
-            >{{ t('common.previous') }}</Link
-        ><span v-else /><span>{{ currentPage }} / {{ lastPage }}</span
+            >{{ t('common.previous') }}</Link><span v-else /><span
+            >{{ currentPage }} / {{ lastPage }}</span
         ><Link v-if="next" :href="next" preserve-state class="text-primary">{{
             t('common.next')
         }}</Link

@@ -31,7 +31,7 @@ class InvoicingDataService
     {
         return [
             'id' => $company->getKey(), 'legal_name' => $company->getLegalName(), 'display_name' => $company->getDisplayName(),
-            'registration_number' => $company->getRegistrationNumber(), 'vat_number' => $company->getVatNumber(),
+            'document_language' => $company->getDocumentLanguage(), 'bic' => $company->getBic(), 'register_entry' => $company->getRegisterEntry(), 'registration_number' => $company->getRegistrationNumber(), 'vat_number' => $company->getVatNumber(),
             'is_vat_payer' => $company->isVatPayer(), 'street' => $company->getStreet(), 'city' => $company->getCity(),
             'postal_code' => $company->getPostalCode(), 'country_code' => $company->getCountryCode(), 'email' => $company->getEmail(),
             'phone' => $company->getPhone(), 'bank_account' => $company->getBankAccount(), 'bank_code' => $company->getBankCode(),
@@ -127,6 +127,8 @@ class InvoicingDataService
             'project_id' => $invoice->getProjectId(), 'project_name' => $project?->getName(), 'number' => $invoice->getNumber(),
             'variable_symbol' => $invoice->getVariableSymbol(), 'issue_date' => $invoice->getIssueDate()->toDateString(),
             'tax_date' => $invoice->getTaxDate()?->toDateString(), 'due_date' => $dueDate?->toDateString(),
+            'payment_qr' => $withItems && $paymentSummary !== null ? Resolver::resolve(PaymentQrService::class)->image($invoice, $paymentSummary['amount_due']) : null,
+            'exchange_rate' => $invoice->getExchangeRate(), 'rate_source' => $invoice->getRateSource(), 'rate_date' => $invoice->getRateDate(),
             'currency' => $invoice->getCurrency(), 'notes' => $invoice->getNotes(), 'total_without_vat' => $invoice->getTotalWithoutVat(),
             'total_vat' => $invoice->getTotalVat(), 'total_with_vat' => $invoice->getTotalWithVat(), 'status' => $invoice->getStatus()->value,
             'document_type' => $invoice->getDocumentType()->value,
@@ -141,7 +143,7 @@ class InvoicingDataService
             'issued_at' => $invoice->getIssuedAt()?->toJSON(), 'paid_at' => $invoice->getPaidAt()?->toDateString(),
             'cancelled_at' => $invoice->getCancelledAt()?->toJSON(), 'cancellation_reason' => $invoice->getCancellationReason(),
             'can_cancel' => Resolver::resolve(InvoiceCancellationService::class)->canCancel($invoice),
-            'overdue' => $invoice->getStatus() === InvoiceStatusEnum::ISSUED && $dueDate?->lt(Carbon::today()) === true &&
+            'overdue' => $invoice->getStatus() === InvoiceStatusEnum::ISSUED && $dueDate !== null && $dueDate->toDateString() < Carbon::today('Europe/Prague')->toDateString() &&
                 $paymentSummary !== null && $paymentSummary['amount_due'] !== '0.00',
             'payment_summary' => $paymentSummary,
             'advance_tax_source' => $advanceTaxSource,
@@ -242,7 +244,7 @@ class InvoicingDataService
                         'refunded_on' => $refund->getRefundedOn()->toDateString(), 'reason' => $refund->getReason(),
                         'reference' => $refund->getReference(), 'note' => $refund->getNote(),
                         'reversed_at' => $refund->getReversedAt()?->toJSON(), 'reversal_reason' => $refund->getReversalReason(),
-                        'recorded_by' => $recordedBy->getEmail(), 'reversed_by' => $reversedBy?->getEmail(),
+                        'recorded_by' => $recordedBy->auditLabel(), 'reversed_by' => $reversedBy?->auditLabel(),
                         'corrections' => $corrections,
                     ];
                 })->all();

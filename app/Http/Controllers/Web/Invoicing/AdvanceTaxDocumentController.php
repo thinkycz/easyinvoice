@@ -8,7 +8,6 @@ use App\Enums\InvoiceDocumentTypeEnum;
 use App\Http\Controllers\Web\Concerns\ResolvesInvoicingScopeTrait;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
-use App\Models\User;
 use App\Services\AdvanceTaxComplianceService;
 use App\Services\AdvanceTaxDocumentService;
 use App\Services\InvoicingDataService;
@@ -24,6 +23,11 @@ class AdvanceTaxDocumentController
     use ResolvesInvoicingScopeTrait;
 
     /**
+     * Number of records per page.
+     */
+    public const int TAKE = 20;
+
+    /**
      * Show issued documents and actionable compliance cases.
      */
     public function index(): Response
@@ -33,7 +37,7 @@ class AdvanceTaxDocumentController
             ->whereIn('document_type', [
                 InvoiceDocumentTypeEnum::ADVANCE_TAX_DOCUMENT->value,
                 InvoiceDocumentTypeEnum::ADVANCE_TAX_CORRECTION->value,
-            ])->latest('issue_date')->latest('id')->paginate(20);
+            ])->latest('issue_date')->latest('id')->paginate(self::TAKE);
         $documents->through(static fn(Invoice $invoice): array => Resolver::resolve(InvoicingDataService::class)->invoice($invoice));
         $compliance = Resolver::resolve(AdvanceTaxComplianceService::class);
         $items = $compliance->uncovered($company);
@@ -63,9 +67,9 @@ class AdvanceTaxDocumentController
             throw new ConflictHttpException('Historical advance requires manual accounting review.');
         }
         $service = Resolver::resolve(AdvanceTaxDocumentService::class);
-        $service->issueForPayment($proforma, $payment, $company, User::mustAuth(), true);
+        $service->issueForPayment($proforma, $payment, $company, $this->workspaceOwner(), true);
         if ($payment->getReversedAt() !== null) {
-            $service->correctForReversal($proforma, $payment, $company, User::mustAuth());
+            $service->correctForReversal($proforma, $payment, $company, $this->workspaceOwner());
         }
         Inertia::flash('success', \__('Advance tax document generated.'));
 

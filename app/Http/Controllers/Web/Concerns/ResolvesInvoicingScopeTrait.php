@@ -10,17 +10,26 @@ use App\Models\Invoice;
 use App\Models\Project;
 use App\Models\User;
 use App\Services\CompanyAccessService;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Thinkycz\LaravelCore\Support\Parser;
 use Thinkycz\LaravelCore\Support\Resolver;
 
 trait ResolvesInvoicingScopeTrait
 {
     /**
+     * Resolve the current account or anonymous invoicing actor.
+     */
+    protected function workspaceOwner(): User
+    {
+        return Resolver::resolve(CompanyAccessService::class)->owner() ?? throw new NotFoundHttpException();
+    }
+
+    /**
      * Resolve the active company through membership.
      */
     protected function activeCompany(): Company
     {
-        return Resolver::resolve(CompanyAccessService::class)->mustActiveForUser(User::mustAuth());
+        return Resolver::resolve(CompanyAccessService::class)->mustActiveForUser($this->workspaceOwner());
     }
 
     /**

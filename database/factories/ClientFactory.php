@@ -22,7 +22,7 @@ class ClientFactory extends Factory
         return [
             'company_id' => CompanyFactory::new(),
             'name' => $this->faker->company(),
-            'registration_number' => $this->faker->numerify('########'),
+            'registration_number' => '27074358',
             'vat_number' => 'CZ' . $this->faker->numerify('########'),
             'street' => $this->faker->streetAddress(),
             'city' => $this->faker->city(),

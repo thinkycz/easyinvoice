@@ -14,7 +14,6 @@ use Database\Factories\CompanyFactory;
 use Database\Factories\InvoiceFactory;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Migrations\Migration;
-use Thinkycz\LaravelCore\Support\Resolver;
 use Thinkycz\LaravelCore\Support\Typer;
 
 \test('payment migration backfills existing paid invoices without lifecycle drift', function (): void {
@@ -26,11 +25,12 @@ use Thinkycz\LaravelCore\Support\Typer;
         'number' => '2608009', 'variable_symbol' => '2608009', 'status' => InvoiceStatusEnum::PAID->value,
         'total_with_vat' => '1234.56', 'issued_at' => '2026-08-01 10:00:00', 'paid_at' => '2026-08-15',
     ]), Invoice::class);
-    Resolver::resolveSchemaBuilder()->drop('invoice_payments');
+    $this->assertDatabaseCount('invoice_payments', 0);
 
     $migration = require \database_path('migrations/2026_08_08_044209_create_invoice_payments_table.php');
     \expect($migration)->toBeInstanceOf(Migration::class);
-    $migration->up();
+    static::assertIsCallable([$migration, 'backfill']);
+    $migration->backfill();
 
     $payment = Typer::assertInstance(InvoicePayment::query()->sole(), InvoicePayment::class);
     \expect($payment->getCompanyId())->toBe($company->getKey())

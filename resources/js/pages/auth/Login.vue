@@ -7,8 +7,10 @@ import FieldError from '@/components/ui/FieldError.vue';
 import Input from '@/components/ui/Input.vue';
 import Label from '@/components/ui/Label.vue';
 import { useBoundLocale } from '@/composables/useBoundLocale';
+import { useSharedProps } from '@/composables/useSharedProps';
 import { fieldError } from '@/composables/useFieldError';
 
+const { activeCompany } = useSharedProps();
 const { t } = useI18n();
 
 useBoundLocale();
@@ -19,6 +21,12 @@ useBoundLocale();
         :title="t('auth.login.title')"
         :subtitle="t('auth.login.subtitle')"
     >
+        <p
+            v-if="activeCompany"
+            class="mb-4 rounded-lg bg-surface-container-low p-3 text-sm"
+        >
+            {{ t('guest.separate', { company: activeCompany.legal_name }) }}
+        </p>
         <Form
             v-slot="{ errors, processing }"
             action="/login"

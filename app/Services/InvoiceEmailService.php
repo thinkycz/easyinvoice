@@ -26,6 +26,77 @@ class InvoiceEmailService
      */
     public function defaults(Invoice $invoice): array
     {
+        $defaults = $this->messageDefaults($invoice);
+        $defaults['body'] = \str_replace(' CZK', ' ' . $invoice->getCurrency(), $defaults['body']);
+
+        return $defaults;
+    }
+
+    /**
+     * Queue immutable document delivery when its snapshot contains a recipient.
+     */
+    public function queueAutomatic(Invoice $invoice, Company $company, User $user, string|null $message = null, bool $reminder = false): InvoiceEmailDelivery|null
+    {
+        if ($user->isGuestOwner()) {
+            return null;
+        }
+
+        $defaults = $this->defaults($invoice);
+        if ($defaults['recipient'] === '') {
+            return null;
+        }
+        $delivery = InvoiceEmailDelivery::query()->create([
+            'company_id' => $company->getKey(), 'invoice_id' => $invoice->getKey(), 'sent_by_user_id' => $user->getKey(),
+            'recipient' => $defaults['recipient'], 'reply_to' => $company->getEmail(), 'subject' => $defaults['subject'],
+            'body' => $message === null ? $defaults['body'] : \strtr($message, ['{number}' => $invoice->getNumber() ?? '', '{amount}' => (new InvoicePaymentService())->summary($invoice)['amount_due'] . ' ' . $invoice->getCurrency(), '{due}' => $invoice->getDueDate()?->toDateString() ?? '']), 'status' => InvoiceEmailStatusEnum::QUEUED->value, 'queued_at' => Carbon::now(),
+        ]);
+        Resolver::resolveNotificationFactory()->send(
+            (new AnonymousNotifiable())->route('mail', $delivery->getRecipient()),
+            new InvoiceEmailNotification($delivery->getKey(), $reminder),
+        );
+
+        return $delivery;
+    }
+
+    /**
+     * Return newest-first delivery history for one company-owned invoice.
+     *
+     * @return list<array{id:int,recipient:string,subject:string,status:string,queued_at:string,sent_at:string|null,failed_at:string|null,cancelled_at:string|null,failure_summary:string|null,sent_by:string}>
+     */
+    public function deliveries(Invoice $invoice): array
+    {
+        $deliveries = InvoiceEmailDelivery::query()
+            ->where('company_id', $invoice->getCompanyId())
+            ->where('invoice_id', $invoice->getKey())
+            ->latest('created_at')
+            ->get();
+        $result = [];
+
+        foreach ($deliveries as $delivery) {
+            $user = Typer::assertInstance($delivery->sentByUser()->firstOrFail(), User::class);
+
+            $result[] = [
+                'id' => $delivery->getKey(),
+                'recipient' => $delivery->getRecipient(),
+                'subject' => $delivery->getSubject(),
+                'status' => $delivery->getStatus()->value,
+                'queued_at' => $delivery->getQueuedAt()->toJSON(),
+                'sent_at' => $delivery->getSentAt()?->toJSON(),
+                'failed_at' => $delivery->getFailedAt()?->toJSON(),
+                'cancelled_at' => $delivery->getCancelledAt()?->toJSON(),
+                'failure_summary' => $delivery->getFailureSummary(),
+                'sent_by' => $user->getEmail(),
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array{recipient:string,subject:string,body:string}
+     */
+    private function messageDefaults(Invoice $invoice): array
+    {
         $company = Typer::assertArray($invoice->getCompanySnapshot());
         $client = Typer::assertArray($invoice->getClientSnapshot());
         $companyName = Typer::assertString($company['legal_name'] ?? null);
@@ -97,61 +168,5 @@ class InvoiceEmailService
                 'company' => $companyName,
             ])),
         ];
-    }
-
-    /**
-     * Queue immutable document delivery when its snapshot contains a recipient.
-     */
-    public function queueAutomatic(Invoice $invoice, Company $company, User $user): InvoiceEmailDelivery|null
-    {
-        $defaults = $this->defaults($invoice);
-        if ($defaults['recipient'] === '') {
-            return null;
-        }
-        $delivery = InvoiceEmailDelivery::query()->create([
-            'company_id' => $company->getKey(), 'invoice_id' => $invoice->getKey(), 'sent_by_user_id' => $user->getKey(),
-            'recipient' => $defaults['recipient'], 'reply_to' => $company->getEmail(), 'subject' => $defaults['subject'],
-            'body' => $defaults['body'], 'status' => InvoiceEmailStatusEnum::QUEUED->value, 'queued_at' => Carbon::now(),
-        ]);
-        Resolver::resolveNotificationFactory()->send(
-            (new AnonymousNotifiable())->route('mail', $delivery->getRecipient()),
-            new InvoiceEmailNotification($delivery->getKey()),
-        );
-
-        return $delivery;
-    }
-
-    /**
-     * Return newest-first delivery history for one company-owned invoice.
-     *
-     * @return list<array{id:int,recipient:string,subject:string,status:string,queued_at:string,sent_at:string|null,failed_at:string|null,cancelled_at:string|null,failure_summary:string|null,sent_by:string}>
-     */
-    public function deliveries(Invoice $invoice): array
-    {
-        $deliveries = InvoiceEmailDelivery::query()
-            ->where('company_id', $invoice->getCompanyId())
-            ->where('invoice_id', $invoice->getKey())
-            ->latest('created_at')
-            ->get();
-        $result = [];
-
-        foreach ($deliveries as $delivery) {
-            $user = Typer::assertInstance($delivery->sentByUser()->firstOrFail(), User::class);
-
-            $result[] = [
-                'id' => $delivery->getKey(),
-                'recipient' => $delivery->getRecipient(),
-                'subject' => $delivery->getSubject(),
-                'status' => $delivery->getStatus()->value,
-                'queued_at' => $delivery->getQueuedAt()->toJSON(),
-                'sent_at' => $delivery->getSentAt()?->toJSON(),
-                'failed_at' => $delivery->getFailedAt()?->toJSON(),
-                'cancelled_at' => $delivery->getCancelledAt()?->toJSON(),
-                'failure_summary' => $delivery->getFailureSummary(),
-                'sent_by' => $user->getEmail(),
-            ];
-        }
-
-        return $result;
     }
 }

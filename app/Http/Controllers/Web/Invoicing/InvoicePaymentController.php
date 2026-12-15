@@ -9,7 +9,6 @@ use App\Http\Controllers\Web\Concerns\ResolvesInvoicingScopeTrait;
 use App\Http\Controllers\Web\Concerns\ValidatesWebRequests;
 use App\Http\Validation\InvoicePaymentValidity;
 use App\Models\InvoicePayment;
-use App\Models\User;
 use App\Services\InvoicePaymentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,7 +28,7 @@ class InvoicePaymentController
     {
         $validity = Resolver::resolve(InvoicePaymentValidity::class);
         $validated = $this->validateRequest($request, [
-            'amount' => $validity->amount()->required()->toArray(), 'paid_on' => $validity->paidOn()->required()->toArray(),
+            'submission_id' => ['nullable', 'uuid'], 'amount' => $validity->amount()->required()->toArray(), 'paid_on' => $validity->paidOn()->required()->toArray(),
             'variable_symbol' => $validity->variableSymbol()->nullable()->toArray(),
             'reference' => $validity->reference()->nullable()->toArray(), 'note' => $validity->note()->nullable()->toArray(),
         ]);
@@ -37,13 +36,14 @@ class InvoicePaymentController
         Resolver::resolve(InvoicePaymentService::class)->record(
             $invoice,
             $this->activeCompany(),
-            User::mustAuth(),
+            $this->workspaceOwner(),
             $validated->assertString('amount'),
             $validated->assertString('paid_on'),
             InvoicePaymentSourceEnum::MANUAL,
             $validated->assertNullableString('variable_symbol'),
             $validated->assertNullableString('reference'),
             $validated->assertNullableString('note'),
+            $validated->assertNullableString('submission_id'),
         );
         Inertia::flash('success', \__('Payment recorded.'));
 
@@ -64,7 +64,7 @@ class InvoicePaymentController
             $invoice,
             $payment,
             $this->activeCompany(),
-            User::mustAuth(),
+            $this->workspaceOwner(),
             $validated->assertString('reason'),
         );
         Inertia::flash('success', \__('Payment reversed.'));

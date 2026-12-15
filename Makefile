@@ -70,9 +70,7 @@ test-coverage: ./vendor/bin/phpunit ./.env
 .PHONY: clean
 clean:
 	rm -rf ./node_modules
-	rm -rf ./package-lock.json
 	rm -rf ./vendor
-	rm -rf ./composer.lock
 
 # Deploy / Release
 .PHONY: local
@@ -98,7 +96,8 @@ testing: local
 .PHONY: development
 development: ./.env
 	${MAKE_COMPOSER} install
-	npm install --install-links
+	npm ci --include=dev --install-links
+	npm run build
 	${MAKE_ARTISAN} optimize:clear
 	${MAKE_ARTISAN} cache:clear
 	${MAKE_ARTISAN} config:clear
@@ -109,7 +108,7 @@ development: ./.env
 	${MAKE_ARTISAN} migrate --force
 	${MAKE_ARTISAN} db:seed --force
 	${MAKE_COMPOSER} install -a --no-dev
-	npm install --omit dev --install-links
+	npm prune --omit=dev --install-links
 	${MAKE_ARTISAN} optimize
 	${MAKE_ARTISAN} config:cache
 	${MAKE_ARTISAN} event:cache
@@ -119,11 +118,22 @@ development: ./.env
 	${MAKE_ARTISAN} queue:restart
 	${MAKE_ARTISAN} up
 
-.PHONY: staging
-staging: development
-
-.PHONY: production
-production: development
+.PHONY: staging production
+staging production:
+	@test -s composer.lock && test -s package-lock.json
+	$(MAKE_COMPOSER) install --no-dev --optimize-autoloader --no-interaction
+	$(MAKE_COMPOSER) check-platform-reqs --no-dev
+	$(MAKE_PHP) -r 'foreach (["gd", "zip", "dom", "pcntl"] as $$ext) { if (!extension_loaded($$ext)) { fwrite(STDERR, "Missing PHP extension: $$ext\n"); exit(1); } }'
+	npm ci --include=dev --install-links
+	npm run build
+	@test -s public/build/manifest.json
+	$(MAKE_ARTISAN) config:clear
+	$(MAKE_ARTISAN) optimize
+	$(MAKE_PHP) -r '$$c = require "bootstrap/cache/config.php"; if ($$c["app"]["env"] !== "$@") { fwrite(STDERR,"APP_ENV must match $@\n"); exit(1); } if (in_array("redis", [$$c["cache"]["default"], $$c["queue"]["default"], $$c["session"]["driver"]], true) && !extension_loaded("redis")) { fwrite(STDERR,"Missing PHP extension: redis\n"); exit(1); }'
+	$(MAKE_ARTISAN) migrate --force
+	$(MAKE_ARTISAN) storage:link --force
+	$(MAKE_ARTISAN) queue:restart
+	$(MAKE_ARTISAN) up
 
 .PHONY: serve
 serve: ./vendor ./.env

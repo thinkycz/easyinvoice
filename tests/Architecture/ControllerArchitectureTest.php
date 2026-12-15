@@ -50,9 +50,11 @@ declare(strict_types=1);
 });
 
 \arch('web index controllers declare a TAKE constant', function (): void {
-    foreach (\glob(\base_path('app/Http/Controllers/Web/**/*IndexController.php')) as $file) {
+    foreach (\glob(\base_path('app/Http/Controllers/Web/**/*Controller.php')) as $file) {
         $contents = (string) \file_get_contents($file);
 
-        \expect($contents)->toMatch('/public const int TAKE/');
+        if (\str_ends_with($file, 'IndexController.php') || \str_contains($contents, 'function index(')) {
+            \expect($contents)->toMatch('/public const int TAKE/');
+        }
     }
 });

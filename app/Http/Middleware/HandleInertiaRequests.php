@@ -40,6 +40,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'app' => [
+                'assistant_enabled' => Config::inject()->assertBool('ai.enabled'),
                 'name' => Config::inject()->assertString('app.name'),
                 'locale' => Config::inject()->assertString('app.locale'),
                 'locales' => Config::inject()->assertArray('app.locales'),
@@ -47,19 +48,14 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => fn(): array|null => $this->user(),
             ],
-            'active_company' => function () use ($request): array|null {
-                $user = $request->user();
-                if (!$user instanceof User) {
-                    return null;
-                }
-
-                $company = Resolver::resolve(CompanyAccessService::class)->activeForUser($user);
+            'guest_until' => static fn(): string|null => User::auth() === null ? Resolver::resolve(CompanyAccessService::class)->guest()?->guestExpiry() : null,
+            'active_company' => static function (): array|null {
+                $company = Resolver::resolve(CompanyAccessService::class)->currentCompany();
 
                 return $company === null ? null : Resolver::resolve(InvoicingDataService::class)->company($company);
             },
-            'company_onboarding_required' => fn(): bool => $request->user() instanceof User &&
-                Resolver::resolve(CompanyAccessService::class)->activeForUser($request->user()) === null,
-            'conversations' => fn(): array => $request->user() instanceof User
+            'company_onboarding_required' => static fn(): bool => Resolver::resolve(CompanyAccessService::class)->currentCompany() === null,
+            'conversations' => fn(): array => Config::inject()->assertBool('ai.enabled') && $request->user() instanceof User
                 ? Resolver::resolve(ConversationRepository::class)->recentForSidebar($request->user())
                 : [],
             'flash' => [

@@ -53,12 +53,16 @@ class InvoiceIssueService
             }
 
             $client = Typer::assertInstance($locked->client()->firstOrFail(), Client::class);
+            $company = Company::query()->whereKey($company->getKey())->lockForUpdate()->firstOrFail();
+            $rules = new CzechInvoiceRulesService();
+            $rules->identity($client->getRegistrationNumber(), $client->getVatNumber(), $client->getCountryCode());
+            $rules->check($company, $locked);
             $number = (new InvoiceNumberService())->allocate(
                 $company,
                 $locked->getIssueDate(),
                 $locked->getDocumentType() === InvoiceDocumentTypeEnum::PROFORMA
-                    ? InvoiceSequenceTypeEnum::PROFORMA
-                    : InvoiceSequenceTypeEnum::OFFICIAL,
+                                ? InvoiceSequenceTypeEnum::PROFORMA
+                                : InvoiceSequenceTypeEnum::OFFICIAL,
             );
             if ($locked->getDocumentType() === InvoiceDocumentTypeEnum::INVOICE && $locked->getSourceProformaId() !== null) {
                 (new InvoiceVatSettlementService())->persistForFinal($locked, $company);
@@ -66,10 +70,10 @@ class InvoiceIssueService
             $advanceApplied = $this->allocateAdvances($locked, $company);
             $locked->update([
                 'number' => $number,
-                'variable_symbol' => $number,
+                'variable_symbol' => (new InvoiceNumberService())->symbol($company, $number),
                 'company_snapshot' => $this->companySnapshot($company),
                 'client_snapshot' => $this->clientSnapshot($client),
-                'bank_snapshot' => ['account' => $company->getBankAccount(), 'bank_code' => $company->getBankCode()],
+                'bank_snapshot' => ['account' => $company->getBankAccount(), 'bank_code' => $company->getBankCode(), 'bic' => $company->getBic(), 'iban' => (new PaymentQrService())->iban($company->getBankAccount(), $company->getBankCode())],
                 'advance_applied_amount' => $advanceApplied,
                 'status' => InvoiceStatusEnum::ISSUED->value,
                 'issued_at' => Carbon::now(),
@@ -80,6 +84,35 @@ class InvoiceIssueService
 
             return $locked->refresh();
         }, 5);
+    }
+
+    /**
+     * @return array<string, bool|int|string|null>
+     */
+    public function companySnapshot(Company $company): array
+    {
+        return [
+            'template_version' => 3, 'tax_classification' => $company->isVatPayer() ? 'domestic' : 'non_payer',
+            'appearance' => $company->exists ? \json_encode(DB::table('company_preferences')->where('company_id', $company->getKey())->first(), \JSON_THROW_ON_ERROR) : null,
+            'legal_name' => $company->getLegalName(), 'display_name' => $company->getDisplayName(),
+            'document_language' => $company->getDocumentLanguage(), 'bic' => $company->getBic(), 'register_entry' => $company->getRegisterEntry(), 'registration_number' => $company->getRegistrationNumber(), 'vat_number' => $company->getVatNumber(),
+            'is_vat_payer' => $company->isVatPayer(), 'street' => $company->getStreet(), 'city' => $company->getCity(),
+            'postal_code' => $company->getPostalCode(), 'country_code' => $company->getCountryCode(),
+            'email' => $company->getEmail(), 'phone' => $company->getPhone(), 'default_due_days' => $company->getDefaultDueDays(),
+        ];
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    public function clientSnapshot(Client $client): array
+    {
+        return [
+            'name' => $client->getName(), 'registration_number' => $client->getRegistrationNumber(),
+            'vat_number' => $client->getVatNumber(), 'street' => $client->getStreet(), 'city' => $client->getCity(),
+            'postal_code' => $client->getPostalCode(), 'country_code' => $client->getCountryCode(),
+            'email' => $client->getEmail(), 'phone' => $client->getPhone(),
+        ];
     }
 
     /**
@@ -137,32 +170,5 @@ class InvoiceIssueService
     protected function formatCents(int $cents): string
     {
         return \intdiv($cents, 100) . '.' . \mb_str_pad((string) ($cents % 100), 2, '0', \STR_PAD_LEFT);
-    }
-
-    /**
-     * @return array<string, bool|int|string|null>
-     */
-    protected function companySnapshot(Company $company): array
-    {
-        return [
-            'legal_name' => $company->getLegalName(), 'display_name' => $company->getDisplayName(),
-            'registration_number' => $company->getRegistrationNumber(), 'vat_number' => $company->getVatNumber(),
-            'is_vat_payer' => $company->isVatPayer(), 'street' => $company->getStreet(), 'city' => $company->getCity(),
-            'postal_code' => $company->getPostalCode(), 'country_code' => $company->getCountryCode(),
-            'email' => $company->getEmail(), 'phone' => $company->getPhone(), 'default_due_days' => $company->getDefaultDueDays(),
-        ];
-    }
-
-    /**
-     * @return array<string, string|null>
-     */
-    protected function clientSnapshot(Client $client): array
-    {
-        return [
-            'name' => $client->getName(), 'registration_number' => $client->getRegistrationNumber(),
-            'vat_number' => $client->getVatNumber(), 'street' => $client->getStreet(), 'city' => $client->getCity(),
-            'postal_code' => $client->getPostalCode(), 'country_code' => $client->getCountryCode(),
-            'email' => $client->getEmail(), 'phone' => $client->getPhone(),
-        ];
     }
 }

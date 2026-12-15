@@ -1,6 +1,6 @@
 export interface FieldErrorProps {
     message: string | null;
-    errorId: string | null;
+    id: string | undefined;
     describedBy: string | undefined;
     invalid: boolean;
 }
@@ -23,7 +23,7 @@ export function fieldError(
     if (message === null) {
         return {
             message: null,
-            errorId: null,
+            id: undefined,
             describedBy: undefined,
             invalid: false,
         };
@@ -33,7 +33,7 @@ export function fieldError(
 
     return {
         message,
-        errorId,
+        id: errorId,
         describedBy: errorId,
         invalid: true,
     };

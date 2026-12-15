@@ -72,7 +72,11 @@ class AdvanceTaxComplianceService
             $result[] = [
                 'invoice_id' => $document->getKey(), 'number' => $document->getNumber(),
                 'document_type' => $document->getDocumentType()->value,
-                'state' => $delivery === null ? 'missing_recipient' : 'delivery_failed',
+                'state' => match (true) {
+                    $delivery !== null => 'delivery_failed',
+                    ($document->getClientSnapshot()['email'] ?? '') === '' => 'missing_recipient',
+                    default => 'not_sent',
+                },
             ];
         }
 

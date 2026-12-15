@@ -33,6 +33,14 @@ return new class extends Migration {
             $table->index(['invoice_id', 'reversed_at']);
         });
 
+        $this->backfill();
+    }
+
+    /**
+     * Copy payments from the historical invoice status and settlement date.
+     */
+    public function backfill(): void
+    {
         DB::table('invoice_payments')->insertUsing(
             [
                 'company_id', 'invoice_id', 'recorded_by_user_id', 'amount', 'paid_on', 'source',

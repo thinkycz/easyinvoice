@@ -53,14 +53,16 @@ class AgentRunStreamController
                     yield $this->sseEvent($event);
                 }
 
-                $freshRun = AgentRun::query()->where('id', $run->getId())->first();
-                if ($freshRun instanceof AgentRun && !$freshRun->isActive()) {
+                if ($events->isNotEmpty()) {
+                    continue;
+                }
+
+                $freshRun = AgentRun::query()->where('user_id', $run->getUserId())->whereKey($run->getId())->first();
+                if (!$freshRun instanceof AgentRun || !$freshRun->isActive()) {
                     break;
                 }
 
-                if ($events->isEmpty()) {
-                    \usleep(self::POLL_MICROSECONDS);
-                }
+                \usleep(self::POLL_MICROSECONDS);
             }
 
             yield "data: [DONE]\n\n";

@@ -12,6 +12,8 @@ defineProps<{ title: string; description?: string }>();
                 {{ description }}
             </p>
         </div>
-        <div class="flex gap-2"><slot name="actions" /></div>
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <slot name="actions" />
+        </div>
     </header>
 </template>

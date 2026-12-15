@@ -62,11 +62,10 @@ class InvoiceCancellationService
             if ($locked->getDocumentType() === InvoiceDocumentTypeEnum::PROFORMA) {
                 InvoiceEmailDelivery::query()->where('company_id', $company->getKey())
                     ->where('invoice_id', $locked->getKey())
-                    ->where('status', InvoiceEmailStatusEnum::QUEUED->value)
-                    ->update([
+                    ->where('status', InvoiceEmailStatusEnum::QUEUED->value)->lockForUpdate()->get()->each(static fn(InvoiceEmailDelivery $delivery): bool => $delivery->update([
                         'status' => InvoiceEmailStatusEnum::CANCELLED->value,
                         'cancelled_at' => Carbon::now(),
-                    ]);
+                    ]));
             }
 
             return Typer::assertInstance($locked->refresh(), Invoice::class);

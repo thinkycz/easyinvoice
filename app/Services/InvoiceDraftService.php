@@ -9,6 +9,7 @@ use App\Enums\InvoiceStatusEnum;
 use App\Models\Client;
 use App\Models\Company;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -17,6 +18,55 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class InvoiceDraftService
 {
+    /**
+     * Recheck the document after locking so a concurrent issue always protects its lines.
+     */
+    public function delete(Invoice $invoice, Company $company, InvoiceDocumentTypeEnum $type): void
+    {
+        DB::transaction(static function () use ($invoice, $company, $type): void {
+            $locked = Invoice::query()->where('company_id', $company->getKey())->whereKey($invoice->getKey())->lockForUpdate()->firstOrFail();
+            if ($type !== $locked->getDocumentType() || $locked->getStatus() !== InvoiceStatusEnum::DRAFT) {
+                throw new ConflictHttpException('Only drafts may be deleted.');
+            }
+            $locked->items()->delete();
+            $locked->delete();
+        });
+    }
+
+    /**
+     * Duplicate a commercial document without carrying over payments, references or numbering.
+     */
+    public function copy(Invoice $source, Company $company, User $user, Carbon $date): Invoice
+    {
+        if ($source->getCompanyId() !== $company->getKey()) { throw new ConflictHttpException(); }
+
+        return DB::transaction(function () use ($source, $company, $user, $date): Invoice {
+            $client = Client::query()->where('company_id', $company->getKey())->whereKey($source->getClientId())->whereNull('archived_at')->firstOrFail();
+            $today = $date->toDateString();
+            $items = $source->items()->orderBy('order_index')->get()->map(static fn(InvoiceItem $item): array => [
+                'description' => $item->getDescription(), 'quantity' => $item->getQuantity(), 'unit' => $item->getUnit(),
+                'unit_price_without_vat' => $item->getUnitPriceWithoutVat(), 'vat_rate' => $company->isVatPayer() ? $item->getVatRateSnapshot() : '0.00',
+            ])->values()->all();
+            $copy = $this->create(
+                $company,
+                $user,
+                $client,
+                null,
+                $today,
+                $today,
+                $date->copy()->addDays($client->getPaymentDueDays() ?? $company->getDefaultDueDays())->toDateString(),
+                $source->getNotes(),
+                \array_values($items),
+            );
+
+            if ($source->getCurrency() !== 'CZK') {
+                $copy->forceFill(['currency' => $source->getCurrency(), 'exchange_rate' => $source->getExchangeRate(), 'rate_source' => $source->getRateSource(), 'rate_date' => $source->getRateDate()])->save();
+            }
+
+            return $copy;
+        });
+    }
+
     /**
      * Persist a new authoritative invoice draft.
      *

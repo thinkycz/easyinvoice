@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { reactive } from 'vue';
+import { reactive, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppLayout from '@/layouts/AppLayout.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
@@ -18,6 +18,9 @@ const filters = reactive({
     search: props.filters.search ?? '',
     status: props.filters.status ?? '',
 });
+const filtered = computed(
+    () => !!props.filters.search || (props.filters.status ?? '') !== '',
+);
 const search = () => router.get('/projects', filters, { preserveState: true });
 </script>
 <template>
@@ -32,13 +35,21 @@ const search = () => router.get('/projects', filters, { preserveState: true });
                     ></template
                 ></PageHeader
             >
-            <form class="flex gap-2" @submit.prevent="search">
+            <form
+                v-if="filtered || projects.data.length"
+                class="flex flex-wrap gap-2"
+                @submit.prevent="search"
+            >
                 <input
+                    type="search"
                     v-model="filters.search"
-                    class="h-10 flex-1 rounded-xl border border-outline-glass px-3 text-xs"
+                    class="h-10 min-w-44 flex-1 rounded-xl border border-outline-glass px-3 text-xs"
+                    :aria-label="t('common.search')"
                     :placeholder="t('common.search')"
                 /><select
                     v-model="filters.status"
+                    @change="search"
+                    :aria-label="t('ui.filter_status')"
                     class="rounded-xl border border-outline-glass px-3 text-xs"
                 >
                     <option value="">{{ t('common.all') }}</option>
@@ -52,19 +63,25 @@ const search = () => router.get('/projects', filters, { preserveState: true });
                 ><button class="rounded-xl bg-primary px-4 text-xs text-white">
                     {{ t('common.search') }}
                 </button>
+                <Link
+                    v-if="filtered"
+                    href="/projects"
+                    class="self-center text-sm text-primary underline"
+                    >{{ t('ui.clear') }}</Link
+                >
             </form>
             <div
                 v-if="projects.data.length"
-                class="overflow-hidden rounded-2xl border border-outline-glass bg-white"
+                class="shrink-0 overflow-hidden rounded-xl border border-outline-glass bg-white"
             >
                 <Link
                     v-for="project in projects.data"
                     :key="project.id"
                     :href="`/projects/${project.id}`"
-                    class="flex items-center justify-between border-b border-outline-glass p-4 text-sm last:border-0"
+                    class="flex items-center gap-3 [overflow-wrap:anywhere] hover:bg-surface-container-low justify-between border-b border-outline-glass p-4 text-sm last:border-0"
                     ><span
                         ><strong>{{ project.name }}</strong
-                        ><small class="ml-2 text-on-surface-variant">{{
+                        ><small class="block mt-1 text-on-surface-variant">{{
                             project.client_name
                         }}</small></span
                     ><StatusBadge :status="project.status">{{
@@ -72,7 +89,11 @@ const search = () => router.get('/projects', filters, { preserveState: true });
                     }}</StatusBadge></Link
                 >
             </div>
-            <EmptyState v-else :title="t('projects.empty')" /><Pagination
+            <EmptyState
+                v-else
+                :title="t('projects.empty')"
+                :description="t(filtered ? 'ui.empty_hint' : 'ui.project_hint')"
+            /><Pagination
                 :current-page="projects.current_page"
                 :last-page="projects.last_page"
                 :previous="projects.prev_page_url"

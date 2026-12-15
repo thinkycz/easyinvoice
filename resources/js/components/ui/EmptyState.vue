@@ -9,6 +9,6 @@ defineProps<{ title: string; description?: string }>();
         <p v-if="description" class="mt-1 text-sm text-on-surface-variant">
             {{ description }}
         </p>
-        <div class="mt-4"><slot /></div>
+        <div v-if="$slots.default" class="mt-4"><slot /></div>
     </div>
 </template>

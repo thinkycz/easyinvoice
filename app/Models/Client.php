@@ -29,7 +29,7 @@ class Client extends BaseModel
      */
     public static function scopeSearch(Builder $builder, string $search): void
     {
-        $builder->getQuery()->where(static function (Builder $query) use ($builder, $search): void {
+        $builder->where(static function (Builder $query) use ($builder, $search): void {
             $query->getQuery()
                 ->where($builder->qualifyColumn('name'), 'like', '%' . $search . '%')
                 ->orWhere($builder->qualifyColumn('registration_number'), 'like', '%' . $search . '%');

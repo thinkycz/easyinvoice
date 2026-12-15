@@ -16,7 +16,7 @@ test.describe('Locale switcher', () => {
         page,
     }) => {
         await expect(
-            page.getByRole('heading', { name: 'Dashboard' }),
+            page.getByRole('heading', { name: 'Invoicing' }),
         ).toBeVisible();
         await expect(
             page.getByRole('button', { name: 'Log out' }),

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import AppLayout from '@/layouts/AppLayout.vue';
 import Button from '@/components/ui/Button.vue';
 import Card from '@/components/ui/Card.vue';
+import FormErrors from '@/components/ui/FormErrors.vue';
 import Input from '@/components/ui/Input.vue';
 import Label from '@/components/ui/Label.vue';
 import PageHeader from '@/components/ui/PageHeader.vue';
@@ -48,45 +49,51 @@ const submit = () =>
                     class="grid gap-5 sm:grid-cols-2"
                     @submit.prevent="submit"
                 >
+                    <FormErrors />
                     <div>
-                        <Label required>{{ t('fields.client') }}</Label
-                        ><Select
+                        <Label required>{{ t('fields.client') }}</Label><Select
                             v-model="form.client_id"
                             :options="clientOptions"
                             required
                         />
                     </div>
                     <div>
-                        <Label required>{{ t('fields.status') }}</Label
-                        ><Select
+                        <Label required>{{ t('fields.status') }}</Label><Select
                             v-model="form.status"
                             :options="statusOptions"
                             required
                         />
                     </div>
                     <div class="sm:col-span-2">
-                        <Label required>{{ t('fields.name') }}</Label
-                        ><Input v-model="form.name" required />
+                        <Label required>{{ t('fields.name') }}</Label><Input
+                            v-model="form.name"
+                            required
+                        />
                     </div>
                     <div>
-                        <Label>{{ t('fields.project_number') }}</Label
-                        ><Input v-model="form.project_number" />
+                        <Label>{{ t('fields.project_number') }}</Label><Input
+                            v-model="form.project_number"
+                        />
                     </div>
                     <div>
-                        <Label>{{ t('fields.contract_number') }}</Label
-                        ><Input v-model="form.contract_number" />
+                        <Label>{{ t('fields.contract_number') }}</Label><Input
+                            v-model="form.contract_number"
+                        />
                     </div>
                     <div>
-                        <Label>{{ t('fields.hourly_rate') }}</Label
-                        ><Input v-model="form.hourly_rate" type="number" />
+                        <Label>{{ t('fields.hourly_rate') }}</Label><Input
+                            v-model="form.hourly_rate"
+                            type="number"
+                        />
                     </div>
                     <div>
-                        <Label>{{ t('fields.due_days') }}</Label
-                        ><Input v-model="form.payment_due_days" type="number" />
+                        <Label>{{ t('fields.due_days') }}</Label><Input
+                            v-model="form.payment_due_days"
+                            type="number"
+                        />
                     </div>
                     <div class="sm:col-span-2">
-                        <Label>{{ t('fields.notes') }}</Label
-                        ><textarea
+                        <Label>{{ t('fields.notes') }}</Label><textarea
                             v-model="form.notes"
                             class="min-h-24 w-full rounded-xl border border-outline-glass p-3 text-xs"
                         />

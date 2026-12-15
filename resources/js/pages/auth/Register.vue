@@ -12,7 +12,7 @@ import { useBoundLocale } from '@/composables/useBoundLocale';
 import { useSharedProps } from '@/composables/useSharedProps';
 import { fieldError } from '@/composables/useFieldError';
 
-const { app } = useSharedProps();
+const { app, activeCompany } = useSharedProps();
 const { t, te } = useI18n();
 
 useBoundLocale();
@@ -30,6 +30,12 @@ const localeOptions = computed(() =>
         :title="t('auth.register.title')"
         :subtitle="t('auth.register.subtitle')"
     >
+        <p
+            v-if="activeCompany"
+            class="mb-4 rounded-lg bg-surface-container-low p-3 text-sm"
+        >
+            {{ t('guest.claim', { company: activeCompany.legal_name }) }}
+        </p>
         <Form
             v-slot="{ errors, processing }"
             action="/register"

@@ -4,7 +4,10 @@ test.describe('Auth flow', () => {
     test('guest can view the login page', async ({ page }) => {
         await page.goto('/login');
 
-        await expect(page).toHaveTitle(/Log in/);
+        await expect(page).toHaveTitle(/Log in - EasyInvoice/);
+        await expect(
+            page.getByRole('link', { name: /EasyInvoice/ }),
+        ).toBeVisible();
         await expect(page.getByLabel('Email')).toBeVisible();
         await expect(
             page.getByLabel('Password', { exact: true }),
@@ -48,7 +51,7 @@ test.describe('Auth flow', () => {
         await expect(page).toHaveTitle(/Forgot password/);
         await expect(page.getByLabel('Email')).toBeVisible();
         await expect(
-            page.getByRole('button', { name: 'Send password' }),
+            page.getByRole('button', { name: 'Send reset link' }),
         ).toBeVisible();
     });
 });

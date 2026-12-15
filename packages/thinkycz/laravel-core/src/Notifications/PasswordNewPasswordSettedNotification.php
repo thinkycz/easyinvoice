@@ -8,7 +8,6 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue as ShouldQueueContract;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
-use Thinkycz\LaravelCore\Support\Config;
 use Thinkycz\LaravelCore\Support\Trans;
 
 class PasswordNewPasswordSettedNotification extends Notification implements ShouldQueueContract
@@ -48,7 +47,6 @@ class PasswordNewPasswordSettedNotification extends Notification implements Shou
     public function toMail(mixed $notifiable): MailMessage
     {
         $trans = Trans::inject();
-        $config = Config::inject();
 
         return (new MailMessage())
             ->subject($trans->assertString('thinkycz::notifications.password_new_password_setted.subject'))

@@ -15,7 +15,7 @@ test.describe('Full user journey', () => {
 
         await page.waitForURL(/\/dashboard/);
         await expect(
-            page.getByRole('heading', { name: 'Dashboard' }),
+            page.getByRole('heading', { name: 'Invoicing' }),
         ).toBeVisible();
 
         await page.goto('/settings');
@@ -37,5 +37,10 @@ test.describe('Full user journey', () => {
         await page.getByRole('button', { name: 'Log in' }).click();
 
         await expect(page.getByRole('alert').first()).toBeVisible();
+        await expect(page.getByLabel('Email')).toHaveAttribute(
+            'aria-describedby',
+            'login-email-error',
+        );
+        await expect(page.locator('#login-email-error')).toBeVisible();
     });
 });

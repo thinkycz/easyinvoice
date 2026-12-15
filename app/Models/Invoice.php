@@ -24,7 +24,7 @@ class Invoice extends BaseModel
      */
     public static function scopeSearch(Builder $builder, string $search): void
     {
-        $builder->getQuery()->where(static function (Builder $query) use ($builder, $search): void {
+        $builder->where(static function (Builder $query) use ($builder, $search): void {
             $query->getQuery()->where($builder->qualifyColumn('number'), 'like', '%' . $search . '%')
                 ->orWhere($builder->qualifyColumn('notes'), 'like', '%' . $search . '%');
         });
@@ -79,6 +79,21 @@ class Invoice extends BaseModel
      * Due date getter.
      */
     public function getDueDate(): Carbon|null { return $this->assertNullableCarbon('due_date'); }
+
+    /**
+     * Decimal CZK per foreign unit.
+     */
+    public function getExchangeRate(): string|null { return $this->assertNullableString('exchange_rate'); }
+
+    /**
+     * Effective date for the quoted rate.
+     */
+    public function getRateDate(): string|null { return $this->assertNullableString('rate_date'); }
+
+    /**
+     * Rate provenance.
+     */
+    public function getRateSource(): string|null { return $this->assertNullableString('rate_source'); }
 
     /**
      * Currency getter.
@@ -280,7 +295,7 @@ class Invoice extends BaseModel
             'company_id' => 'integer', 'client_id' => 'integer', 'project_id' => 'integer', 'created_by' => 'integer',
             'corrected_invoice_id' => 'integer', 'source_proforma_id' => 'integer', 'cancelled_by_user_id' => 'integer',
             'issue_date' => 'date', 'tax_date' => 'date', 'due_date' => 'date', 'correction_date' => 'date',
-            'total_without_vat' => 'decimal:2', 'total_vat' => 'decimal:2', 'total_with_vat' => 'decimal:2', 'advance_applied_amount' => 'decimal:2',
+            'exchange_rate' => 'decimal:6', 'total_without_vat' => 'decimal:2', 'total_vat' => 'decimal:2', 'total_with_vat' => 'decimal:2', 'advance_applied_amount' => 'decimal:2',
             'company_snapshot' => 'array', 'client_snapshot' => 'array', 'bank_snapshot' => 'array',
             'issued_at' => 'datetime', 'paid_at' => 'date', 'cancelled_at' => 'datetime', 'pdf_generated_at' => 'datetime',
         ];

@@ -36,9 +36,21 @@ class InvoicePaymentService
         string|null $variableSymbol,
         string|null $reference,
         string|null $note,
+        string|null $submissionId = null,
     ): InvoicePayment {
-        return DB::transaction(function () use ($invoice, $company, $user, $amount, $paidOn, $source, $variableSymbol, $reference, $note): InvoicePayment {
+        return DB::transaction(function () use ($invoice, $company, $user, $amount, $paidOn, $source, $variableSymbol, $reference, $note, $submissionId): InvoicePayment {
             $locked = $this->lockInvoice($invoice, $company);
+            if ($submissionId !== null) {
+                $previous = InvoicePayment::query()->where('company_id', $company->getKey())->where('invoice_id', $locked->getKey())->where('submission_id', $submissionId)->first();
+                if ($previous !== null) {
+                    if ($previous->getRecordedByUserId() !== $user->getKey() || $previous->getAmount() !== $this->formatCents($this->toCents($amount)) ||
+                        $paidOn !== $previous->getPaidOn()->toDateString() || $reference !== $previous->getReference() || $note !== $previous->getNote() || $variableSymbol !== $previous->getVariableSymbol()) {
+                        throw new ConflictHttpException();
+                    }
+
+                    return $previous;
+                }
+            }
             $this->assertPayable($locked);
             $advanceTaxDocuments = new AdvanceTaxDocumentService();
             $requiresAdvanceTaxDocument = $advanceTaxDocuments->requiresForPayment($locked, $company);
@@ -48,7 +60,7 @@ class InvoicePaymentService
                 'company_id' => $company->getKey(), 'invoice_id' => $locked->getKey(),
                 'recorded_by_user_id' => $user->getKey(), 'amount' => $this->formatCents($this->toCents($amount)),
                 'paid_on' => $paidOn, 'source' => $source->value, 'variable_symbol' => $variableSymbol,
-                'reference' => $reference, 'note' => $note,
+                'submission_id' => $submissionId, 'reference' => $reference, 'note' => $note,
             ]);
             if ($requiresAdvanceTaxDocument) {
                 $advanceTaxDocuments->issueForPayment($locked, $payment, $company, $user);
@@ -95,6 +107,7 @@ class InvoicePaymentService
     {
         return DB::transaction(function () use ($invoice, $payment, $company, $user, $reason): InvoicePayment {
             $lockedInvoice = $this->lockInvoice($invoice, $company);
+            $this->assertPayable($lockedInvoice);
             $lockedPayment = Typer::assertInstance(
                 InvoicePayment::query()->where('company_id', $company->getKey())->where('invoice_id', $lockedInvoice->getKey())
                     ->whereKey($payment->getKey())->lockForUpdate()->firstOrFail(),
@@ -127,6 +140,7 @@ class InvoicePaymentService
     {
         return DB::transaction(function () use ($invoice, $company, $user): InvoicePayment {
             $lockedInvoice = $this->lockInvoice($invoice, $company);
+            $this->assertPayable($lockedInvoice);
             $payments = InvoicePayment::query()->where('company_id', $company->getKey())
                 ->where('invoice_id', $lockedInvoice->getKey())->whereNull('reversed_at')->lockForUpdate()->get();
             if ($payments->count() !== 1) { throw new ConflictHttpException('Undo payment is available only for one shortcut payment.'); }
@@ -151,6 +165,14 @@ class InvoicePaymentService
 
             return Typer::assertInstance($payment->refresh(), InvoicePayment::class);
         }, 5);
+    }
+
+    /**
+     * Return the balance printed at issue, independent of later payments and credits.
+     */
+    public function amountDueAtIssue(Invoice $invoice): string
+    {
+        return $this->formatCents(\max(0, $this->toCents($invoice->getTotalWithVat()) - $this->toCents($invoice->getAdvanceAppliedAmount())));
     }
 
     /**
@@ -195,7 +217,8 @@ class InvoicePaymentService
             'amount_due' => $this->formatCents(\max($adjustedCents - $coveredCents, 0)),
             'overpaid_amount' => $this->formatCents(\max($coveredCents - $adjustedCents, 0)),
             'state' => $state->value,
-            'can_undo_mark_paid' => $advanceCents === 0 && $refundedCents === 0 && $sole?->getSource() === InvoicePaymentSourceEnum::MARK_PAID,
+            'can_undo_mark_paid' => $advanceCents === 0 && $refundedCents === 0 &&
+                $sole?->getSource() === InvoicePaymentSourceEnum::MARK_PAID && !$this->hasIssuedFinal($invoice),
         ];
     }
 
@@ -218,7 +241,7 @@ class InvoicePaymentService
                 'reference' => $payment->getReference(), 'note' => $payment->getNote(),
                 'reversed_at' => $payment->getReversedAt()?->toJSON(), 'reversal_reason' => $payment->getReversalReason(),
                 'allocated' => $payment->advanceAllocations()->exists(),
-                'recorded_by' => $recordedBy->getEmail(), 'reversed_by' => $reversedBy?->getEmail(),
+                'recorded_by' => $recordedBy->auditLabel(), 'reversed_by' => $reversedBy?->auditLabel(),
             ];
         }
 
@@ -228,6 +251,37 @@ class InvoicePaymentService
     /**
      * Sum outstanding balances for an invoice query without floating-point arithmetic.
      *
+     * @param Builder<Invoice> $query
+     *
+     * @return array{count:int,total:string}
+     */
+    public function balances(Builder $query): array
+    {
+        ['adjusted' => $total,'covered' => $paid] = $this->balanceExpressions();
+        $due = "ROUND(({$total}) - ({$paid}), 2)";
+        $rows = $query->toBase()->selectRaw("{$due} AS due");
+        $values = DB::query()->fromSub($rows, 'balances')->where('due', '>', 0)
+            ->selectRaw('COUNT(*) AS entries, COALESCE(SUM(due),0) AS balance')->first();
+
+        return ['count' => Typer::assertInt($values->entries ?? 0), 'total' => \number_format(Typer::mustParseFloat($values->balance ?? 0), 2, '.', '')];
+    }
+
+    /**
+     * @return array{adjusted:literal-string,covered:literal-string}
+     */
+    public function balanceExpressions(): array
+    {
+        $paid = '(SELECT COALESCE(SUM(invoice_payments.amount), 0) FROM invoice_payments WHERE invoice_payments.invoice_id = invoices.id AND invoice_payments.company_id = invoices.company_id AND invoice_payments.reversed_at IS NULL)';
+        $refunded = '(SELECT COALESCE(SUM(r.amount), 0) FROM invoice_payment_refunds AS r JOIN invoice_payments AS p ON p.id = r.invoice_payment_id AND p.company_id = r.company_id AND p.invoice_id = r.invoice_id WHERE r.invoice_id = invoices.id AND r.company_id = invoices.company_id AND r.reversed_at IS NULL AND p.reversed_at IS NULL)';
+        $advance = '(SELECT COALESCE(SUM(invoice_advance_allocations.amount), 0) FROM invoice_advance_allocations WHERE invoice_advance_allocations.final_invoice_id = invoices.id AND invoice_advance_allocations.company_id = invoices.company_id)';
+        $credited = '(SELECT COALESCE(-SUM(credit_notes.total_with_vat), 0) FROM invoices AS credit_notes WHERE credit_notes.corrected_invoice_id = invoices.id AND credit_notes.company_id = invoices.company_id AND credit_notes.document_type = \'credit_note\' AND credit_notes.status = \'issued\')';
+        $adjusted = 'ROUND(CASE WHEN invoices.total_with_vat > ' . $credited . ' THEN invoices.total_with_vat - ' . $credited . ' ELSE 0 END, 2)';
+        $covered = 'ROUND(' . $paid . ' - ' . $refunded . ' + ' . $advance . ', 2)';
+
+        return ['adjusted' => $adjusted, 'covered' => $covered];
+    }
+
+    /**
      * @param Builder<Invoice> $query
      */
     public function outstandingTotal(Builder $query): string
@@ -269,10 +323,18 @@ class InvoicePaymentService
             !\in_array($invoice->getStatus(), [InvoiceStatusEnum::ISSUED, InvoiceStatusEnum::PAID], true)) {
             throw new ConflictHttpException('Only issued or paid invoices accept payments.');
         }
-        if ($invoice->getDocumentType() === InvoiceDocumentTypeEnum::PROFORMA &&
-            $invoice->finalInvoices()->whereIn('status', [InvoiceStatusEnum::ISSUED->value, InvoiceStatusEnum::PAID->value])->exists()) {
+        if ($this->hasIssuedFinal($invoice)) {
             throw new ConflictHttpException('Payments must be recorded on the issued final invoice.');
         }
+    }
+
+    /**
+     * Final VAT settlement includes even receipts above the allocation cap.
+     */
+    protected function hasIssuedFinal(Invoice $invoice): bool
+    {
+        return $invoice->getDocumentType() === InvoiceDocumentTypeEnum::PROFORMA &&
+            $invoice->finalInvoices()->whereIn('status', [InvoiceStatusEnum::ISSUED->value, InvoiceStatusEnum::PAID->value])->exists();
     }
 
     /**

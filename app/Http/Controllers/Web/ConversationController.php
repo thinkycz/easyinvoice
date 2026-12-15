@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web;
 
 use App\Ai\AgentRunService;
-use App\Ai\Agents\ChatAgent;
 use App\Ai\ConversationRepository;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -37,11 +36,10 @@ class ConversationController
             return Resolver::resolveRedirector()->to('/dashboard');
         }
 
-        $agent = ChatAgent::make()->continue($this->conversations->conversationId($conversation), $user);
         $conversationId = $this->conversations->conversationId($conversation);
 
         return Inertia::render('Dashboard', [
-            'conversation' => $this->conversations->dashboardPayload($conversation, $agent->messages()),
+            'conversation' => $this->conversations->dashboardPayload($conversation, $this->conversations->history($user, $conversationId)),
             'active_run' => $this->runs->serializeActiveRun($conversationId, $user),
         ]);
     }

@@ -178,7 +178,7 @@ return [
     |
     */
 
-    'secure' => $env->parseNullableBool('SESSION_SECURE_COOKIE') ?? false,
+    'secure' => $env->appEnvIs(['development', 'staging', 'production']) || $env->parseNullableBool('SESSION_SECURE_COOKIE') === true,
 
     /*
     |--------------------------------------------------------------------------

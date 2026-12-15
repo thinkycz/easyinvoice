@@ -11,6 +11,7 @@ use App\Models\Client;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\InvoiceAdvanceTaxCorrection;
+use App\Models\InvoiceAdvanceTaxLine;
 use App\Models\InvoiceEmailDelivery;
 use App\Models\InvoicePaymentRefund;
 use App\Models\User;
@@ -134,7 +135,7 @@ function refundFixture(bool $vatPayer = true): array
     $correctionLink = Typer::assertInstance($refund->advanceTaxCorrections()->sole(), InvoiceAdvanceTaxCorrection::class);
     $document = Typer::assertInstance($correctionLink->correctionDocument()->firstOrFail(), Invoice::class);
     \expect($document->getTotalWithVat())->toBe('-0.01')
-        ->and($document->advanceTaxLines()->sum('gross_amount'))->toBe(-0.01)
+        ->and($document->advanceTaxLines()->where('gross_amount', '<>', 0)->sole()->getGrossAmount())->toBe('-0.01')
         ->and($refund->advanceTaxCorrections()->count())->toBe(1);
 });
 
@@ -253,6 +254,10 @@ function refundFixture(bool $vatPayer = true): array
     \expect($issued->getAdvanceAppliedAmount())->toBe('60.00');
     $settlementGross = $issued->vatSettlementLines()->get()->sum(static fn($line): float => (float) $line->getAdvanceGrossAmount());
     \expect($settlementGross)->toBe(60.0);
+
+    $payments->markPaid($issued, $company, $user, '2026-08-15');
+    \expect($payments->summary($issued->refresh())['amount_due'])->toBe('0.00')
+        ->and($payments->amountDueAtIssue($issued))->toBe('173.00');
 });
 
 \test('fully refunded proforma may be cancelled while conversion requires net value', function (): void {
@@ -266,4 +271,48 @@ function refundFixture(bool $vatPayer = true): array
         ->toThrow(ConflictHttpException::class);
     $cancelled = (new InvoiceCancellationService())->cancel($proforma, $company, $user, 'Advance returned');
     \expect($cancelled->getStatus())->toBe(InvoiceStatusEnum::CANCELLED);
+});
+
+\test('issuing a final invoice freezes even the unallocated portion of the source ledger', function (): void {
+    Notification::fake();
+    [$company, $user, $proforma] = \refundFixture();
+    $payments = new InvoicePaymentService();
+    $first = $payments->markPaid($proforma, $company, $user, '2026-08-05');
+    $excess = $payments->record($proforma, $company, $user, '12.00', '2026-08-06', InvoicePaymentSourceEnum::MANUAL, null, null, null);
+    $final = (new InvoiceProformaService())->convert($proforma, $company, $user, '2026-08-10', '2026-08-10', '2026-08-20');
+    (new InvoiceIssueService())->issue($final, $company);
+
+    \expect($first->advanceAllocations()->exists())->toBeTrue()
+        ->and($excess->advanceAllocations()->exists())->toBeFalse()
+        ->and(fn() => $payments->reverse($proforma, $excess, $company, $user, 'Late reversal'))->toThrow(ConflictHttpException::class)
+        ->and($excess->refresh()->getReversedAt())->toBeNull();
+});
+
+\test('split refunds exhaust the original tax base and vat for every rate', function (): void {
+    Notification::fake();
+    [$company, $user, $proforma] = \refundFixture();
+    $payment = (new InvoicePaymentService())->record(
+        $proforma,
+        $company,
+        $user,
+        '0.06',
+        '2026-08-05',
+        InvoicePaymentSourceEnum::MANUAL,
+        null,
+        null,
+        null,
+    );
+    $refunds = new InvoicePaymentRefundService();
+    foreach (['0.02', '0.04'] as $amount) {
+        $refunds->record($proforma, $payment, $company, $user, $amount, '2026-08-06', 'Return', null, null);
+    }
+
+    $this->assertDatabaseCount('invoice_advance_tax_corrections', 2);
+    foreach (['21', '12'] as $rate) {
+        $lines = InvoiceAdvanceTaxLine::query()->where('company_id', $company->getKey())->where('vat_rate', $rate);
+        \expect($lines->count())->toBe(3);
+        foreach (['base_amount', 'vat_amount', 'gross_amount'] as $column) {
+            \expect(\round((float) $lines->sum($column), 2))->toBe(0.0);
+        }
+    }
 });

@@ -13,14 +13,19 @@ use App\Models\InvoiceAdvanceTaxDocument;
 use App\Models\InvoiceAdvanceTaxLine;
 use App\Models\InvoiceItem;
 use App\Models\InvoiceVatSettlementLine;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Mpdf\Mpdf;
 use Mpdf\Output\Destination;
+use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Thinkycz\LaravelCore\Support\Resolver;
 use Thinkycz\LaravelCore\Support\Typer;
+use Throwable;
 
 class InvoicePdfService
 {
@@ -43,8 +48,6 @@ class InvoicePdfService
             throw new ConflictHttpException('Only issued invoices have a PDF.');
         }
 
-        $tempDir = Resolver::resolveApp()->storagePath('framework/cache/mpdf');
-        Resolver::resolveFilesystem()->ensureDirectoryExists($tempDir);
         $items = $invoice->items()->get()->map(static fn(InvoiceItem $item): array => [
             'description' => $item->getDescription(), 'quantity' => $item->getQuantity(), 'unit' => $item->getUnit(),
             'unit_price' => $item->getUnitPriceWithoutVat(), 'vat_rate' => $item->getVatRateSnapshot(),
@@ -62,7 +65,8 @@ class InvoicePdfService
         $advanceTaxOriginal = $advanceTaxCorrection === null
             ? ($advanceTaxLink === null ? null : $advanceTaxLink->taxDocument()->firstOrFail())
             : $advanceTaxCorrection->correctsDocument()->firstOrFail();
-        $html = Resolver::resolveViewFactory()->make('pdf.invoice', [
+        $bytes = $this->render([
+            'paymentQr' => Resolver::resolve(PaymentQrService::class)->image($invoice, $invoice->getSourceProformaId() === null ? $invoice->getTotalWithVat() : Resolver::resolve(InvoicePaymentService::class)->amountDueAtIssue($invoice)),
             'invoice' => $invoice,
             'items' => $items,
             'company' => $invoice->getCompanySnapshot(),
@@ -84,12 +88,10 @@ class InvoicePdfService
                 'advance_vat' => $line->getAdvanceVatAmount(), 'difference_base' => $line->getDifferenceBaseAmount(),
                 'difference_vat' => $line->getDifferenceVatAmount(), 'difference_gross' => $line->getDifferenceGrossAmount(),
             ])->all(),
-            'settlement' => \in_array($invoice->getDocumentType(), [InvoiceDocumentTypeEnum::INVOICE, InvoiceDocumentTypeEnum::PROFORMA], true)
-                ? Resolver::resolve(InvoicePaymentService::class)->summary($invoice)
-                : null,
-        ])->render();
-        $mpdf = new Mpdf(['tempDir' => $tempDir, 'format' => 'A4', 'margin_left' => 14, 'margin_right' => 14, 'margin_top' => 14, 'margin_bottom' => 14]);
-        $mpdf->WriteHTML($html);
+            'amountDueAtIssue' => $invoice->getSourceProformaId() === null
+                ? null
+                : Resolver::resolve(InvoicePaymentService::class)->amountDueAtIssue($invoice),
+        ]);
         $prefix = match ($invoice->getDocumentType()) {
             InvoiceDocumentTypeEnum::CREDIT_NOTE => 'credit-note-',
             InvoiceDocumentTypeEnum::PROFORMA => 'proforma-',
@@ -98,10 +100,56 @@ class InvoicePdfService
             InvoiceDocumentTypeEnum::INVOICE => 'invoice-',
         };
         $path = 'invoices/' . $invoice->getCompanyId() . '/' . $invoice->getIssueDate()->format('Y/m') . '/' . $prefix . $invoice->getNumber() . '.pdf';
-        $disk->put($path, Typer::assertString($mpdf->Output('', Destination::STRING_RETURN)));
+        if ($disk->put($path, $bytes) === false) {
+            throw new RuntimeException('Failed to store invoice PDF.');
+        }
         $invoice->update(['pdf_path' => $path, 'pdf_generated_at' => Carbon::now()]);
 
         return $path;
+    }
+
+    /**
+     * @param array<string,mixed> $data
+     */
+    public function render(array $data, bool $draft = false): string
+    {
+        $tempDir = Resolver::resolveApp()->storagePath('framework/cache/mpdf');
+        Resolver::resolveFilesystem()->ensureDirectoryExists($tempDir);
+        $invoice = Typer::assertInstance($data['invoice'], Invoice::class);
+        if ($invoice->getCurrency() !== 'CZK') {
+            $rate = BigDecimal::of(Typer::assertString($invoice->getExchangeRate()));
+            $localVat = BigDecimal::of(0);
+            foreach (Typer::assertArray($data['items']) as $line) {
+                $vat = BigDecimal::of(Typer::assertString(Typer::assertArray($line)['vat']));
+                $localVat = $localVat->plus($vat->multipliedBy($rate)->toScale(2, RoundingMode::HalfUp));
+            }
+            $data['localVat'] = (string) $localVat;
+        }
+        $modern = (Typer::assertArray($data['company'])['template_version'] ?? 1) >= 3;
+        if ($modern){
+            $recap = [];
+            foreach (Typer::assertArray($data['items']) as $row){
+                $item = Typer::assertArray($row);
+                $key = Typer::assertString($item['vat_rate']);
+                foreach (['net', 'vat', 'gross'] as $field){
+                    $recap[$key][$field] = (string) BigDecimal::of($recap[$key][$field] ?? 0)->plus(Typer::assertString($item[$field]));
+                }
+            }
+            $data['recap'] = $recap;
+        }
+        $html = Resolver::resolveViewFactory()->make('pdf.invoice', $data)->render();
+        $mpdf = new Mpdf(['tempDir' => $tempDir, 'format' => 'A4', 'margin_left' => 14, 'margin_right' => 14, 'margin_top' => 14, 'margin_bottom' => 14]);
+        if ($modern){$mpdf->SetFooter('||{PAGENO} / {nbpg}'); }
+        if ($draft) { $mpdf->SetWatermarkText('KONCEPT');
+            $mpdf->showWatermarkText = true; }
+        try {
+            $mpdf->WriteHTML($html);
+
+            return Typer::assertString($mpdf->Output('', Destination::STRING_RETURN));
+        } catch (Throwable $error) {
+            Log::error('Invoice rendering failed', ['draft' => $draft, 'error' => $error::class]);
+            throw $error;
+        }
     }
 
     /**

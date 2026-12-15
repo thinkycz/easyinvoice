@@ -9,6 +9,7 @@ use App\Jobs\RunChatAgentJob;
 use App\Models\AgentRun;
 use App\Models\AgentRunEvent;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
@@ -22,32 +23,36 @@ class AgentRunService
      *
      * @return array{run: AgentRun, conversation: Conversation}
      */
-    public function start(User $user, string $prompt, string|null $conversationId): array
+    public function start(User $user, string $prompt, string|null $conversationId, bool $readWorkspace = false): array
     {
-        $conversation = $this->resolveConversation($user, $prompt, $conversationId);
+        [$run, $conversation] = DB::transaction(function () use ($user, $prompt, $conversationId): array {
+            $conversation = $this->resolveConversation($user, $prompt, $conversationId);
 
-        $activeRun = $this->activeRunForConversation(Typer::assertString($conversation->getKey()), $user);
-        if ($activeRun instanceof AgentRun) {
-            throw new AgentRunAlreadyActiveException($activeRun);
-        }
+            $activeRun = $this->activeRunForConversation(Typer::assertString($conversation->getKey()), $user);
+            if ($activeRun instanceof AgentRun) {
+                throw new AgentRunAlreadyActiveException($activeRun);
+            }
 
-        $userMessageId = $this->persistUserMessage(Typer::assertString($conversation->getKey()), $prompt, $user);
+            $userMessageId = $this->persistUserMessage(Typer::assertString($conversation->getKey()), $prompt, $user);
 
-        $run = Typer::assertInstance(AgentRun::query()->create([
-            'id' => (string) Str::uuid(),
-            'conversation_id' => $conversation->getKey(),
-            'user_id' => $user->getKey(),
-            'status' => AgentRun::STATUS_QUEUED,
-            'prompt' => $prompt,
-            'user_message_id' => $userMessageId,
-            'assistant_message_id' => null,
-            'assistant_content' => '',
-            'error' => null,
-            'started_at' => null,
-            'finished_at' => null,
-        ]), AgentRun::class);
+            $run = Typer::assertInstance(AgentRun::query()->create([
+                'id' => (string) Str::uuid(),
+                'conversation_id' => $conversation->getKey(),
+                'user_id' => $user->getKey(),
+                'status' => AgentRun::STATUS_QUEUED,
+                'prompt' => $prompt,
+                'user_message_id' => $userMessageId,
+                'assistant_message_id' => null,
+                'assistant_content' => '',
+                'error' => null,
+                'started_at' => null,
+                'finished_at' => null,
+            ]), AgentRun::class);
 
-        Resolver::resolveQueueingDispatcher()->dispatch(new RunChatAgentJob($run->getId()));
+            return [$run, $conversation];
+        }, 5);
+
+        Resolver::resolveQueueingDispatcher()->dispatch(new RunChatAgentJob($run->getId(), $readWorkspace));
 
         return ['run' => $run, 'conversation' => $conversation];
     }
@@ -122,7 +127,7 @@ class AgentRunService
     /**
      * Serialize an active run for Inertia props.
      *
-     * @return array{id: string, status: string, assistant_content: string, last_event_id: int|null, error: string|null}|null
+     * @return array{id: string, conversation_id: string, status: string, assistant_content: string, last_event_id: int|null, error: string|null}|null
      */
     public function serializeActiveRun(string|null $conversationId, User $user): array|null
     {
@@ -141,6 +146,7 @@ class AgentRunService
 
         return [
             'id' => Typer::assertString($run->getId()),
+            'conversation_id' => $run->getConversationId(),
             'status' => $run->getStatus(),
             'assistant_content' => $run->getAssistantContent(),
             'last_event_id' => \is_int($lastEventId) ? $lastEventId : null,
@@ -154,14 +160,10 @@ class AgentRunService
     private function resolveConversation(User $user, string $prompt, string|null $conversationId): Conversation
     {
         if ($conversationId !== null) {
-            $conversation = Conversation::query()
+            return Conversation::query()
                 ->where('id', $conversationId)
                 ->where('user_id', $user->getKey())
-                ->first();
-
-            if ($conversation instanceof Conversation) {
-                return $conversation;
-            }
+                ->lockForUpdate()->firstOrFail();
         }
 
         return Typer::assertInstance(Conversation::query()->create([
@@ -176,7 +178,7 @@ class AgentRunService
      */
     private function persistUserMessage(string $conversationId, string $prompt, User $user): string
     {
-        $messageId = (string) Str::uuid();
+        $messageId = (string) Str::uuid7();
 
         ConversationMessage::query()->create([
             'id' => $messageId,

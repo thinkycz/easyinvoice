@@ -45,7 +45,7 @@ class InvoiceCorrectionService
                 'issue_date' => Carbon::parse($issueDate)->toDateString(),
                 'tax_date' => Carbon::parse($correctionDate)->toDateString(),
                 'due_date' => null,
-                'currency' => 'CZK',
+                'currency' => $lockedOriginal->getCurrency(), 'exchange_rate' => $lockedOriginal->getExchangeRate(), 'rate_date' => $lockedOriginal->getRateDate(), 'rate_source' => $lockedOriginal->getRateSource(),
                 'notes' => null,
                 'total_without_vat' => $calculation['totals']['without_vat'],
                 'total_vat' => $calculation['totals']['vat'],
@@ -126,10 +126,10 @@ class InvoiceCorrectionService
                 throw new ConflictHttpException('Credit note must contain a negative correction total.');
             }
 
-            $number = (new InvoiceNumberService())->allocate($company, $lockedCredit->getIssueDate(), InvoiceSequenceTypeEnum::OFFICIAL);
+            $number = (new InvoiceNumberService())->allocate($company, $lockedCredit->getIssueDate(), InvoiceSequenceTypeEnum::OFFICIAL, true);
             $lockedCredit->update([
                 'number' => $number,
-                'variable_symbol' => $number,
+                'variable_symbol' => (new InvoiceNumberService())->symbol($company, $number),
                 'company_snapshot' => $original->getCompanySnapshot(),
                 'client_snapshot' => $original->getClientSnapshot(),
                 'bank_snapshot' => $original->getBankSnapshot(),

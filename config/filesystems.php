@@ -10,6 +10,8 @@ $app = Resolver::resolveApp();
 $env = Env::inject();
 
 return [
+    'backup_mirror' => $env->parseNullableString('INVOICE_BACKUP_MIRROR'),
+    'backup_password' => $env->parseNullableString('INVOICE_BACKUP_PASSWORD'),
     /*
     |--------------------------------------------------------------------------
     | Default Filesystem Disk

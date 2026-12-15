@@ -9,6 +9,8 @@ use App\Enums\InvoiceEmailStatusEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Models\Invoice;
 use App\Models\InvoiceEmailDelivery;
+use App\Models\User;
+use App\Services\InvoicePaymentService;
 use App\Services\InvoicePdfService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
@@ -16,6 +18,7 @@ use Illuminate\Mail\SentMessage;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Thinkycz\LaravelCore\Support\Config;
 use Thinkycz\LaravelCore\Support\Resolver;
 use Thinkycz\LaravelCore\Support\Typer;
@@ -33,7 +36,7 @@ class InvoiceEmailNotification extends Notification implements ShouldQueueAfterC
     /**
      * Create a queued invoice email.
      */
-    public function __construct(private readonly int $deliveryId) {}
+    public function __construct(private readonly int $deliveryId, private readonly bool $reminder = false) {}
 
     /**
      * Delivery-id getter for queue assertions and tracking.
@@ -66,7 +69,12 @@ class InvoiceEmailNotification extends Notification implements ShouldQueueAfterC
             ->from($config->assertString('mail.from.address'), $config->assertString('mail.from.name'))
             ->replyTo($delivery->getReplyTo())
             ->subject($delivery->getSubject())
-            ->line($delivery->getBody())
+            ->view(['mail.invoice', 'mail.invoice-text'], [
+                'issuer' => $invoice->getCompanySnapshot()['legal_name'] ?? $delivery->getReplyTo(),
+                'body' => $delivery->getBody(),
+                'number' => $invoice->getNumber(),
+                'total' => $invoice->getTotalWithVat() . ' ' . $invoice->getCurrency(),
+            ])
             ->attachData(
                 Resolver::resolve(InvoicePdfService::class)->contents($invoice),
                 match ($invoice->getDocumentType()) {
@@ -81,17 +89,21 @@ class InvoiceEmailNotification extends Notification implements ShouldQueueAfterC
     }
 
     /**
-     * Suppress queued transport after a proforma is cancelled.
+     * Skip terminal deliveries, cancelled documents and reminders for settled invoices.
      */
     public function shouldSend(mixed $notifiable, string $channel): bool
     {
         $delivery = $this->delivery();
+        if ($channel !== 'mail' || $delivery->getStatus() !== InvoiceEmailStatusEnum::QUEUED) { return false; }
         $invoice = Typer::assertInstance($delivery->invoice()->firstOrFail(), Invoice::class);
-        if ($invoice->getStatus() !== InvoiceStatusEnum::CANCELLED) {
+        if ($invoice->getStatus() !== InvoiceStatusEnum::CANCELLED &&
+            User::query()->whereKey($delivery->getSentByUserId())->whereNotNull('email_verified_at')->exists() &&
+            (!$this->reminder || ($invoice->getStatus() === InvoiceStatusEnum::ISSUED &&
+            Resolver::resolve(InvoicePaymentService::class)->summary($invoice)['amount_due'] !== '0.00'))) {
             return true;
         }
 
-        $delivery->update([
+        $this->transition([
             'status' => InvoiceEmailStatusEnum::CANCELLED->value,
             'cancelled_at' => Carbon::now(),
         ]);
@@ -108,16 +120,15 @@ class InvoiceEmailNotification extends Notification implements ShouldQueueAfterC
             return;
         }
 
-        $this->delivery()->newQuery()->whereKey($this->deliveryId)
-            ->where('status', '!=', InvoiceEmailStatusEnum::CANCELLED->value)->update([
-                'status' => InvoiceEmailStatusEnum::SENT->value,
-                'sent_at' => Carbon::now(),
-                'failed_at' => null,
-                'transport_message_id' => $response instanceof SentMessage
-                    ? $response->getSymfonySentMessage()->getMessageId()
-                    : null,
-                'failure_summary' => null,
-            ]);
+        $this->transition([
+            'status' => InvoiceEmailStatusEnum::SENT->value,
+            'sent_at' => Carbon::now(),
+            'failed_at' => null,
+            'transport_message_id' => $response instanceof SentMessage
+                ? $response->getSymfonySentMessage()->getMessageId()
+                : null,
+            'failure_summary' => null,
+        ]);
     }
 
     /**
@@ -127,14 +138,13 @@ class InvoiceEmailNotification extends Notification implements ShouldQueueAfterC
     {
         Resolver::resolveLogManager()->error('Invoice email delivery failed.', [
             'delivery_id' => $this->deliveryId,
-            'exception' => $throwable,
+            'exception_class' => $throwable::class,
         ]);
-        $this->delivery()->newQuery()->whereKey($this->deliveryId)
-            ->where('status', '!=', InvoiceEmailStatusEnum::CANCELLED->value)->update([
-                'status' => InvoiceEmailStatusEnum::FAILED->value,
-                'failed_at' => Carbon::now(),
-                'failure_summary' => \__('Invoice email could not be delivered.'),
-            ]);
+        $this->transition([
+            'status' => InvoiceEmailStatusEnum::FAILED->value,
+            'failed_at' => Carbon::now(),
+            'failure_summary' => \__('Invoice email could not be delivered.'),
+        ]);
     }
 
     /**
@@ -153,5 +163,15 @@ class InvoiceEmailNotification extends Notification implements ShouldQueueAfterC
     protected function delivery(): InvoiceEmailDelivery
     {
         return Typer::assertInstance(InvoiceEmailDelivery::query()->whereKey($this->deliveryId)->firstOrFail(), InvoiceEmailDelivery::class);
+    }
+
+    /** Serialize terminal transitions with the corresponding audit entry.
+     * @param array<string,mixed> $values
+     */
+    private function transition(array $values): void
+    {
+        DB::transaction(function () use ($values): void {
+            InvoiceEmailDelivery::query()->whereKey($this->deliveryId)->where('status', InvoiceEmailStatusEnum::QUEUED->value)->lockForUpdate()->first()?->update($values);
+        });
     }
 }

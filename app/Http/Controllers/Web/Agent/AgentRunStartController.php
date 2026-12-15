@@ -25,8 +25,6 @@ class AgentRunStartController
      */
     public function __invoke(Request $request, AgentRunService $runs): JsonResponse
     {
-        $clearThrottle = $this->hit($this->limit());
-
         $user = User::mustAuth();
 
         $validated = $this->validateRequest($request, [
@@ -34,11 +32,13 @@ class AgentRunStartController
             'conversation_id' => 'nullable|string',
         ]);
 
+        $clearThrottle = $this->hit($this->limit());
         try {
             $result = $runs->start(
                 $user,
                 $validated->parseString('prompt'),
                 $validated->parseNullableString('conversation_id'),
+                $request->boolean('read_workspace'),
             );
         } catch (AgentRunAlreadyActiveException $exception) {
             $clearThrottle();

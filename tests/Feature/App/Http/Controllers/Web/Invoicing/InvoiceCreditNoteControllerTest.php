@@ -9,12 +9,14 @@ use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\User;
+use App\Services\InvoiceDraftService;
 use Database\Factories\ClientFactory;
 use Database\Factories\CompanyFactory;
 use Database\Factories\InvoiceFactory;
 use Database\Factories\InvoiceItemFactory;
 use Database\Factories\InvoiceSequenceFactory;
 use Database\Factories\UserFactory;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Thinkycz\LaravelCore\Support\Typer;
 
 \test('user creates edits and issues a company scoped credit note', function (): void {
@@ -47,6 +49,8 @@ use Thinkycz\LaravelCore\Support\Typer;
     $credit = Typer::assertInstance(Invoice::query()->where('document_type', InvoiceDocumentTypeEnum::CREDIT_NOTE->value)->firstOrFail(), Invoice::class);
     $this->be($user, 'users')->post('/credit-notes/' . $credit->getKey() . '/issue')->assertRedirect();
 
+    \expect(fn() => (new InvoiceDraftService())->delete($credit, $company, InvoiceDocumentTypeEnum::CREDIT_NOTE))->toThrow(ConflictHttpException::class);
+    \expect($credit->items()->count())->toBe(1);
     \expect($credit->refresh()->getStatus())->toBe(InvoiceStatusEnum::ISSUED)
         ->and($credit->getNumber())->toBe('2608002');
 });

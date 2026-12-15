@@ -29,13 +29,11 @@ class VerifyEmailController
     {
         $user = User::mustAuth();
 
-        $clearThrottle = $this->hit($this->limit());
+        $this->hit($this->limit());
 
         if (!$user->hasVerifiedEmail()) {
             $user->sendEmailVerificationNotification();
         }
-
-        $clearThrottle();
 
         Inertia::flash('success', \__('Verification email sent.'));
 

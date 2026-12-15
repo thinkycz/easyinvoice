@@ -18,10 +18,13 @@ use Database\Factories\UserFactory;
 use Illuminate\Support\Carbon;
 use Thinkycz\LaravelCore\Support\Typer;
 
-\test('guest is redirected from dashboard to login', function (): void {
-    $response = $this->get('/dashboard');
-
-    $response->assertRedirect('/login');
+\test('guest can open onboarding without creating an account', function (): void {
+    $this->get('/')->assertRedirect('/invoices/create');
+    $this->get('/dashboard', $this->inertiaHeaders())->assertOk()
+        ->assertJsonPath('component', 'invoicing/Dashboard')
+        ->assertJsonPath('props.auth.user', null)
+        ->assertJsonPath('props.company_onboarding_required', true);
+    $this->assertDatabaseCount('users', 0);
 });
 
 \test('dashboard unpaid and overdue metrics use outstanding balances', function (): void {
@@ -36,6 +39,11 @@ use Thinkycz\LaravelCore\Support\Typer;
         'number' => '2609201', 'status' => InvoiceStatusEnum::ISSUED->value, 'total_with_vat' => '100.00',
         'issue_date' => '2026-09-01', 'due_date' => '2026-09-10', 'issued_at' => '2026-09-01 10:00:00',
     ]), Invoice::class);
+    InvoiceFactory::new()->createOne([
+        'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
+        'number' => '2610001', 'status' => InvoiceStatusEnum::PAID->value, 'total_with_vat' => '55.00',
+        'issue_date' => '2026-10-01', 'due_date' => '2026-10-15', 'issued_at' => '2026-10-01 10:00:00',
+    ]);
     $current = Typer::assertInstance(InvoiceFactory::new()->createOne([
         'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
         'number' => '2609202', 'status' => InvoiceStatusEnum::ISSUED->value, 'total_with_vat' => '200.00',
@@ -73,13 +81,16 @@ use Thinkycz\LaravelCore\Support\Typer;
 
     $response = $this->be($user, 'users')->get('/dashboard', $this->inertiaHeaders());
     $response->assertOk();
-    $response->assertJsonPath('props.metrics.current_month_issued', '280');
+    $response->assertJsonPath('props.metrics.current_month_issued', '280.00');
     $response->assertJsonPath('props.metrics.unpaid', '190.00');
     $response->assertJsonPath('props.metrics.overdue', '60.00');
     $response->assertJsonPath('props.metrics.overdue_count', 1);
     $response->assertJsonPath('props.metrics.open_proformas', '75.00');
     $response->assertJsonPath('props.metrics.open_proformas_count', 1);
     $response->assertJsonPath('props.metrics.advance_tax_compliance_count', 1);
+    $response->assertJsonPath('props.history.5.received', 115);
+    $this->get('/dashboard?search=2609201', $this->inertiaHeaders())->assertOk()->assertJsonPath('props.matches.0.label', '2609201');
+    $this->get('/invoices?view=overdue&from=2026-09-01&to=2026-09-30', $this->inertiaHeaders())->assertOk()->assertJsonPath('props.invoices.data.0.number', '2609201');
     Carbon::setTestNow();
 });
 

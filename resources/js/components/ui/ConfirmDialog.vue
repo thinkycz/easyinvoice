@@ -9,11 +9,15 @@ const { state, accept, dismiss } = useConfirmDialog();
 
 <template>
     <ModalOverlay
+        labelled-by="confirm-title"
         :open="state.open"
         panel-class="max-w-sm space-y-3"
         @close="dismiss"
     >
-        <h3 class="font-heading text-sm font-bold text-on-surface">
+        <h3
+            id="confirm-title"
+            class="font-heading text-sm font-bold text-on-surface"
+        >
             {{ state.title }}
         </h3>
         <p class="text-xs text-on-surface-variant">

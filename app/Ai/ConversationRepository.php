@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Models\Conversation;
+use Laravel\Ai\Models\ConversationMessage;
 use Thinkycz\LaravelCore\Support\Config;
 use Thinkycz\LaravelCore\Support\Typer;
 
@@ -96,6 +97,29 @@ class ConversationRepository
         }
 
         $this->delete($conversation);
+    }
+
+    /**
+     * Read the latest owned turns in display order, excluding the current prompt when streaming.
+     *
+     * @return list<Message>
+     */
+    public function history(User $user, string $conversationId, string|null $excludeMessageId = null): array
+    {
+        $query = ConversationMessage::query()->where('user_id', $user->getKey())->where('conversation_id', $conversationId);
+        if ($excludeMessageId !== null) {
+            $query->whereKeyNot($excludeMessageId);
+        }
+
+        $messages = [];
+        foreach ($query->latest()->latest('id')->limit(100)->get()->reverse() as $row) {
+            $messages[] = new Message(
+                Typer::assertString($row->getAttribute('role')),
+                Typer::assertNullableString($row->getAttribute('content')),
+            );
+        }
+
+        return $messages;
     }
 
     /**

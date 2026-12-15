@@ -7,9 +7,10 @@ import type { DefineComponent } from 'vue';
 import { createAppI18n, isSupportedLocale } from './i18n';
 import type { SharedProps } from './types';
 
+document.documentElement.dataset.theme =
+    localStorage.getItem('easyinvoice-theme') ?? 'system';
 createInertiaApp({
-    title: (title) =>
-        title ? `${title} - Laravel Inertia Stack` : 'Laravel Inertia Stack',
+    title: (title) => (title ? `${title} - EasyInvoice` : 'EasyInvoice'),
     resolve: (name) => {
         const pages = import.meta.glob<DefineComponent>('./pages/**/*.vue');
         const page = pages[`./pages/${name}.vue`];

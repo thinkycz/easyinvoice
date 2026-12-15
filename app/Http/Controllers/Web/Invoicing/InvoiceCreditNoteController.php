@@ -10,14 +10,13 @@ use App\Http\Controllers\Web\Concerns\ResolvesInvoicingScopeTrait;
 use App\Http\Controllers\Web\Concerns\ValidatesWebRequests;
 use App\Http\Validation\InvoiceValidity;
 use App\Models\Invoice;
-use App\Models\User;
 use App\Services\InvoiceCorrectionService;
+use App\Services\InvoiceDraftService;
 use App\Services\InvoicePdfService;
 use App\Services\InvoicingDataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -37,7 +36,7 @@ class InvoiceCreditNoteController
     {
         $original = $this->scopedInvoice();
         $this->assertCorrectable($original);
-        $today = Carbon::today()->toDateString();
+        $today = Carbon::today('Europe/Prague')->toDateString();
 
         return Inertia::render('invoices/CreditNoteForm', [
             'credit_note' => null,
@@ -56,7 +55,7 @@ class InvoiceCreditNoteController
         $credit = Resolver::resolve(InvoiceCorrectionService::class)->create(
             $original,
             $this->activeCompany(),
-            User::mustAuth(),
+            $this->workspaceOwner(),
             $input['issue_date'],
             $input['correction_date'],
             $input['correction_reason'],
@@ -126,10 +125,7 @@ class InvoiceCreditNoteController
         $credit = $this->scopedInvoice('creditNote');
         $this->assertEditable($credit);
         $originalId = $this->original($credit)->getKey();
-        DB::transaction(static function () use ($credit): void {
-            $credit->items()->delete();
-            $credit->delete();
-        });
+        Resolver::resolve(InvoiceDraftService::class)->delete($credit, $this->activeCompany(), InvoiceDocumentTypeEnum::CREDIT_NOTE);
         Inertia::flash('success', \__('Credit note draft deleted.'));
 
         return Resolver::resolveRedirector()->to('/invoices/' . $originalId);

@@ -5,7 +5,16 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import Card from '@/components/ui/Card.vue';
 import PageHeader from '@/components/ui/PageHeader.vue';
 import type { Client } from '@/types';
-const props = defineProps<{ client: Client }>();
+const props = defineProps<{
+    client: Client;
+    balance: string;
+    recent: {
+        id: number;
+        number: string | null;
+        total: string;
+        currency: string;
+    }[];
+}>();
 const { t } = useI18n();
 const toggle = () =>
     router.post(
@@ -17,6 +26,11 @@ const toggle = () =>
         ><div class="flex h-full flex-col gap-6 overflow-y-auto pb-8">
             <PageHeader :title="client.name"
                 ><template #actions
+                    ><Link
+                        v-if="!client.archived_at"
+                        :href="`/invoices/create?client_id=${client.id}`"
+                        class="rounded-xl bg-primary px-4 py-2 text-xs text-white"
+                        >{{ t('invoices.new') }}</Link
                     ><Link
                         :href="`/clients/${client.id}/edit`"
                         class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
@@ -62,6 +76,23 @@ const toggle = () =>
                         <dd>{{ client.email || '—' }}</dd>
                     </div>
                 </dl></Card
+            ><Card
+                ><div class="flex justify-between gap-3 font-semibold">
+                    <Link :href="'/invoices?client_id=' + client.id">{{
+                        t('nav.invoices')
+                    }}</Link><span
+                        >{{ t('invoicing.dashboard.unpaid') }} ·
+                        {{ balance || '—' }}</span
+                    >
+                </div>
+                <Link
+                    v-for="entry in recent"
+                    :key="entry.id"
+                    :href="'/invoices/' + entry.id"
+                    class="flex justify-between border-b py-3 text-sm"
+                    >{{ entry.number ?? t('invoices.draft')
+                    }}<span>{{ entry.total }} {{ entry.currency }}</span></Link
+                ></Card
             >
         </div></AppLayout
     >

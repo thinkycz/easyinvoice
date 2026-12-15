@@ -4,6 +4,7 @@
 /public/build
 /public/hot
 /public/storage
+/storage/backups/
 /storage/*.key
 /storage/*.sqlite
 /vendor
@@ -31,11 +32,9 @@ yarn-error.log
 
 # node
 /node_modules
-/package-lock.json
 
 # composer
 /vendor
-/composer.lock
 
 # phpunit
 .phpunit.result.cache

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import AppLayout from '@/layouts/AppLayout.vue';
 import Button from '@/components/ui/Button.vue';
 import Card from '@/components/ui/Card.vue';
+import FormErrors from '@/components/ui/FormErrors.vue';
 import Input from '@/components/ui/Input.vue';
 import Label from '@/components/ui/Label.vue';
 import PageHeader from '@/components/ui/PageHeader.vue';
@@ -66,6 +67,7 @@ const money = (value: string) =>
                 </dl>
             </Card>
             <form class="space-y-5" @submit.prevent="submit">
+                <FormErrors />
                 <Card class="grid gap-5 sm:grid-cols-3">
                     <div>
                         <Label for="conversion_issue_date" required>

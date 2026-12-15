@@ -6,17 +6,10 @@ namespace App\Http\Controllers\Web\Auth;
 
 use App\Http\Controllers\Web\Concerns\ThrottlesWebRequests;
 use App\Http\Controllers\Web\Concerns\ValidatesWebRequests;
-use Illuminate\Contracts\Auth\PasswordBroker;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
-use Thinkycz\LaravelCore\Models\BaseUser;
-use Thinkycz\LaravelCore\Support\Config;
 use Thinkycz\LaravelCore\Support\Resolver;
-use Thinkycz\LaravelCore\Support\Thrower;
-use Thinkycz\LaravelCore\Support\Typer;
 use Thinkycz\LaravelCore\Validation\AuthValidity;
 
 class ForgotPasswordController
@@ -33,7 +26,7 @@ class ForgotPasswordController
     }
 
     /**
-     * Send or apply the reset flow configured by the core package.
+     * Request a throttled reset link with a uniform response for all valid addresses.
      */
     public function store(Request $request): Response
     {
@@ -43,55 +36,10 @@ class ForgotPasswordController
             'email' => $authValidity->email()->required()->toArray(),
         ]);
 
-        $clearThrottle = $this->hit($this->limit());
-
-        $user = Typer::assertNullableInstance(Resolver::resolveEloquentUserProvider('users')->retrieveByCredentials([
-            'email' => $validated->assertString('email'),
-        ]), BaseUser::class);
-
-        if ($user instanceof BaseUser === false) {
-            Thrower::default()->message('email', Typer::assertString(\__(PasswordBroker::INVALID_USER)))->throw();
-        }
-
-        if (self::sendRawPassword()) {
-            $password = Str::password(16);
-
-            DB::transaction(static function () use ($user, $password): void {
-                $user->update([
-                    'password' => $password,
-                ]);
-
-                $user->databaseTokens()->getQuery()->delete();
-            });
-
-            $user->sendPasswordNewPasswordSettedNotification($password);
-
-            $clearThrottle();
-
-            Inertia::flash('success', \__('A new password has been sent to your email address.'));
-        } else {
-            $broker = Resolver::resolvePasswordBroker('users');
-
-            $token = $broker->createToken($user);
-
-            $user->sendPasswordResetNotification($token);
-
-            $clearThrottle();
-
-            Inertia::flash('success', \__('A password reset link has been sent to your email address.'));
-        }
+        $this->hit($this->limit());
+        Resolver::resolvePasswordBroker('users')->sendResetLink(['email' => $validated->assertString('email')]);
+        Inertia::flash('success', \__('If the account exists, we will send a password reset link.'));
 
         return Inertia::render('auth/ForgotPassword');
-    }
-
-    /**
-     * Read the send-raw-password flag from auth config for the users
-     * broker. When true, the forgot-password flow generates a new
-     * password and emails it. When false, it uses the standard
-     * broker flow (createToken + sendPasswordResetNotification).
-     */
-    private static function sendRawPassword(): bool
-    {
-        return Config::inject()->assertNullableBool('auth.passwords.users.send_raw_password') ?? false;
     }
 }

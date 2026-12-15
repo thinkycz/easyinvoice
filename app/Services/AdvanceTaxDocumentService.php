@@ -260,25 +260,42 @@ class AdvanceTaxDocumentService
     /**
      * Return remaining immutable VAT buckets after all issued refund corrections.
      *
-     * @return list<array{vat_rate:string,gross_amount:string}>
+     * @return list<array{vat_rate:string,gross_amount:string,remaining_base_cents:int}>
      */
     protected function remainingRefundBuckets(InvoiceAdvanceTaxDocument $link): array
     {
         $original = Typer::assertInstance($link->taxDocument()->firstOrFail(), Invoice::class);
         $buckets = [];
-        foreach ($original->advanceTaxLines()->get() as $line) { $buckets[$line->getVatRate()] = $this->toSignedCents($line->getGrossAmount()); }
+        foreach ($original->advanceTaxLines()->get() as $line) {
+            $buckets[$line->getVatRate()] = [
+                'vat_rate' => $line->getVatRate(),
+                'gross' => $this->toSignedCents($line->getGrossAmount()),
+                'base' => $this->toSignedCents($line->getBaseAmount()),
+            ];
+        }
         foreach ($link->corrections()->whereIn('cause', [
             InvoiceAdvanceTaxCorrectionCauseEnum::REFUND->value,
             InvoiceAdvanceTaxCorrectionCauseEnum::REFUND_REVERSAL->value,
         ])->get() as $correctionLink) {
             $document = Typer::assertInstance($correctionLink->correctionDocument()->firstOrFail(), Invoice::class);
             foreach ($document->advanceTaxLines()->get() as $line) {
-                $buckets[$line->getVatRate()] = ($buckets[$line->getVatRate()] ?? 0) + $this->toSignedCents($line->getGrossAmount());
+                $rate = $line->getVatRate();
+                if (!isset($buckets[$rate])) {
+                    throw new ConflictHttpException('Correction VAT rate is missing from the original document.');
+                }
+                $buckets[$rate]['gross'] += $this->toSignedCents($line->getGrossAmount());
+                $buckets[$rate]['base'] += $this->toSignedCents($line->getBaseAmount());
             }
         }
         $result = [];
-        foreach ($buckets as $rate => $grossCents) {
-            if ($grossCents > 0) { $result[] = ['vat_rate' => $rate, 'gross_amount' => $this->formatCents($grossCents)]; }
+        foreach ($buckets as $bucket) {
+            if ($bucket['gross'] > 0) {
+                $result[] = [
+                    'vat_rate' => $bucket['vat_rate'],
+                    'gross_amount' => $this->formatCents($bucket['gross']),
+                    'remaining_base_cents' => $bucket['base'],
+                ];
+            }
         }
 
         return $result;
@@ -297,12 +314,12 @@ class AdvanceTaxDocumentService
         string $vatAmount,
         string $grossAmount,
     ): Invoice {
-        $issueDate = Carbon::today();
-        $number = (new InvoiceNumberService())->allocate($company, $issueDate, InvoiceSequenceTypeEnum::OFFICIAL);
+        $issueDate = Carbon::today('Europe/Prague');
+        $number = (new InvoiceNumberService())->allocate($company, $issueDate, InvoiceSequenceTypeEnum::OFFICIAL, $documentType === InvoiceDocumentTypeEnum::ADVANCE_TAX_CORRECTION);
 
         return Typer::assertInstance(Invoice::query()->create([
             'company_id' => $company->getKey(), 'client_id' => $proforma->getClientId(), 'project_id' => $proforma->getProjectId(),
-            'created_by' => $user->getKey(), 'number' => $number, 'variable_symbol' => $number,
+            'created_by' => $user->getKey(), 'number' => $number, 'variable_symbol' => (new InvoiceNumberService())->symbol($company, $number),
             'issue_date' => $issueDate->toDateString(), 'tax_date' => $taxDate->toDateString(), 'due_date' => null,
             'currency' => 'CZK', 'notes' => null, 'total_without_vat' => $baseAmount, 'total_vat' => $vatAmount,
             'total_with_vat' => $grossAmount, 'status' => InvoiceStatusEnum::ISSUED->value,

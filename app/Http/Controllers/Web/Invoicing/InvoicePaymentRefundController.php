@@ -10,10 +10,10 @@ use App\Http\Validation\InvoicePaymentRefundValidity;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\InvoicePaymentRefund;
-use App\Models\User;
 use App\Services\InvoicePaymentRefundService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Thinkycz\LaravelCore\Support\Parser;
 use Thinkycz\LaravelCore\Support\Resolver;
@@ -28,20 +28,21 @@ class InvoicePaymentRefundController
      */
     public function store(Request $request): RedirectResponse
     {
+        [$proforma, $payment] = $this->scopedProformaPayment();
         $validity = Resolver::resolve(InvoicePaymentRefundValidity::class);
         $validated = $this->validateRequest($request, [
             'amount' => $validity->amount()->required()->toArray(),
-            'refunded_on' => $validity->refundedOn()->required()->toArray(),
+            'refunded_on' => $validity->refundedOn()->required()
+                ->afterOrEqual($payment->getPaidOn()->toDateString())->beforeOrEqual(Carbon::today('Europe/Prague')->toDateString())->toArray(),
             'reason' => $validity->reason()->required()->toArray(),
             'reference' => $validity->reference()->nullable()->toArray(),
             'note' => $validity->note()->nullable()->toArray(),
         ]);
-        [$proforma, $payment] = $this->scopedProformaPayment();
         Resolver::resolve(InvoicePaymentRefundService::class)->record(
             $proforma,
             $payment,
             $this->activeCompany(),
-            User::mustAuth(),
+            $this->workspaceOwner(),
             $validated->assertString('amount'),
             $validated->assertString('refunded_on'),
             $validated->assertString('reason'),
@@ -69,7 +70,7 @@ class InvoicePaymentRefundController
             $payment,
             $refund,
             $this->activeCompany(),
-            User::mustAuth(),
+            $this->workspaceOwner(),
             $validated->assertString('reason'),
         );
         Inertia::flash('success', \__('Refund reversed.'));

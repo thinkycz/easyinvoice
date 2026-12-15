@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue';
+import { QrCode, ChevronDown } from '@lucide/vue';
+import { computed, reactive, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
+import PdfPreview from '@/components/ui/PdfPreview.vue';
+import { formatDate } from '@/lib/date';
 import AppLayout from '@/layouts/AppLayout.vue';
 import Button from '@/components/ui/Button.vue';
 import Card from '@/components/ui/Card.vue';
@@ -12,6 +15,7 @@ import Label from '@/components/ui/Label.vue';
 import ModalOverlay from '@/components/ui/ModalOverlay.vue';
 import PageHeader from '@/components/ui/PageHeader.vue';
 import StatusBadge from '@/components/ui/StatusBadge.vue';
+import { useSharedProps } from '@/composables/useSharedProps';
 import type {
     Invoice,
     InvoiceEmailDefaults,
@@ -23,10 +27,18 @@ import type {
 const props = defineProps<{
     invoice: Invoice;
     email_defaults: InvoiceEmailDefaults | null;
+    previous_id: number | null;
+    next_id: number | null;
+    annotations: {
+        event: 'note' | 'corrected';
+        note: string;
+        created_at: string;
+    }[];
     email_deliveries: InvoiceEmailDelivery[];
     is_vat_payer: boolean;
 }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const { auth } = useSharedProps();
 const emailOpen = ref(false);
 const emailProcessing = ref(false);
 const emailForm = reactive<InvoiceEmailDefaults>({
@@ -39,6 +51,7 @@ const paymentOpen = ref(false);
 const paymentProcessing = ref(false);
 const paymentErrors = reactive<Record<string, string>>({});
 const paymentForm = reactive({
+    submission_id: '',
     amount: '',
     paid_on: '',
     variable_symbol: '',
@@ -71,9 +84,16 @@ const cancellationOpen = ref(false);
 const cancellationProcessing = ref(false);
 const cancellationErrors = reactive<Record<string, string>>({});
 const cancellationForm = reactive({ reason: '' });
-const isPayableDocument =
-    props.invoice.document_type === 'invoice' ||
-    props.invoice.document_type === 'proforma';
+const canManagePayments = computed(
+    () =>
+        (props.invoice.status === 'issued' ||
+            props.invoice.status === 'paid') &&
+        (props.invoice.document_type === 'invoice' ||
+            (props.invoice.document_type === 'proforma' &&
+                !['issued', 'paid'].includes(
+                    props.invoice.final_invoice_status ?? '',
+                ))),
+);
 const isAdvanceTaxDocument =
     props.invoice.document_type === 'advance_tax_document' ||
     props.invoice.document_type === 'advance_tax_correction';
@@ -81,10 +101,10 @@ const isAdvanceTaxDocument =
 const money = (value: string) =>
     new Intl.NumberFormat('cs-CZ', {
         style: 'currency',
-        currency: 'CZK',
+        currency: props.invoice.currency,
     }).format(Number(value));
 const dateTime = (value: string) =>
-    new Intl.DateTimeFormat('cs-CZ', {
+    new Intl.DateTimeFormat(locale.value, {
         dateStyle: 'medium',
         timeStyle: 'short',
     }).format(new Date(value));
@@ -96,9 +116,16 @@ const issue = () =>
               ? `/proformas/${props.invoice.id}/issue`
               : `/invoices/${props.invoice.id}/issue`,
     );
+const businessDate = () =>
+    new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Europe/Prague',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date());
 const paid = () =>
     router.post(`/invoices/${props.invoice.id}/mark-paid`, {
-        paid_at: new Date().toISOString().slice(0, 10),
+        paid_at: businessDate(),
     });
 const undo = () => router.post(`/invoices/${props.invoice.id}/undo-payment`);
 const destroy = () =>
@@ -114,8 +141,9 @@ const clearErrors = (errors: Record<string, string>) => {
 };
 const openPayment = () => {
     Object.assign(paymentForm, {
+        submission_id: crypto.randomUUID(),
         amount: props.invoice.payment_summary?.amount_due ?? '0.00',
-        paid_on: new Date().toISOString().slice(0, 10),
+        paid_on: businessDate(),
         variable_symbol: props.invoice.variable_symbol ?? '',
         reference: '',
         note: '',
@@ -130,6 +158,7 @@ const closePayment = () => {
     }
 };
 const recordPayment = () => {
+    if (paymentProcessing.value) return;
     router.post(`/invoices/${props.invoice.id}/payments`, paymentForm, {
         preserveScroll: true,
         onStart: () => {
@@ -187,7 +216,7 @@ const openRefund = (payment: InvoicePayment) => {
     refundPayment.value = payment;
     Object.assign(refundForm, {
         amount: payment.refundable_amount,
-        refunded_on: new Date().toISOString().slice(0, 10),
+        refunded_on: businessDate(),
         reason: '',
         reference: '',
         note: '',
@@ -335,6 +364,87 @@ const cancelInvoice = () => {
         },
     });
 };
+const preview = ref<InstanceType<typeof PdfPreview>>();
+const loadingPdf = ref(false);
+const failedPdf = ref(false);
+async function previewIssued() {
+    loadingPdf.value = true;
+    failedPdf.value = false;
+    try {
+        const response = await fetch('/invoices/' + props.invoice.id + '/pdf');
+        if (
+            !response.ok ||
+            !response.headers.get('content-type')?.includes('application/pdf')
+        )
+            throw Error();
+        const blob = await response.blob();
+        preview.value?.show(blob);
+    } catch {
+        failedPdf.value = true;
+    } finally {
+        loadingPdf.value = false;
+    }
+}
+const internalNote = ref('');
+function addNote() {
+    router.post(
+        '/invoices/' + props.invoice.id + '/notes',
+        { note: internalNote.value },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                internalNote.value = '';
+            },
+        },
+    );
+}
+const activity = computed(() => {
+    const events: { at: string; label: string }[] = [];
+    function add(at: string | null, label: string) {
+        if (at) events.push({ at, label });
+    }
+    for (const entry of props.annotations)
+        add(
+            entry.created_at,
+            t('invoicing_tools.' + entry.event) + ' · ' + entry.note,
+        );
+    add(props.invoice.issued_at, t('status.issued'));
+    add(props.invoice.cancelled_at, t('status.cancelled'));
+    for (const payment of props.invoice.payments ?? []) {
+        add(
+            payment.paid_on,
+            t('workspace.received') + ' · ' + money(payment.amount),
+        );
+        add(
+            payment.reversed_at,
+            t('status.reversed') + ' · ' + money(payment.amount),
+        );
+        for (const refund of payment.refunds) {
+            add(
+                refund.refunded_on,
+                t('payments.refunded') + ' · ' + money(refund.amount),
+            );
+            add(
+                refund.reversed_at,
+                t('payments.refunded') +
+                    ' · ' +
+                    t('status.reversed') +
+                    ' · ' +
+                    money(refund.amount),
+            );
+        }
+    }
+    for (const delivery of props.email_deliveries) {
+        add(
+            delivery.sent_at ??
+                delivery.failed_at ??
+                delivery.cancelled_at ??
+                delivery.queued_at,
+            t('status.' + delivery.status) + ' · ' + delivery.recipient,
+        );
+    }
+    return events.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+});
 </script>
 
 <template>
@@ -361,6 +471,18 @@ const cancelInvoice = () => {
                 :description="invoice.client_name"
             >
                 <template #actions>
+                    <Link
+                        v-if="previous_id"
+                        class="p-2 font-semibold text-sm text-primary"
+                        :href="'/invoices/' + previous_id"
+                        >‹ {{ t('common.previous') }}</Link
+                    >
+                    <Link
+                        v-if="next_id"
+                        class="p-2 font-semibold text-sm text-primary"
+                        :href="'/invoices/' + next_id"
+                        >{{ t('common.next') }} ›</Link
+                    >
                     <StatusBadge :status="invoice.status">
                         {{ t(`status.${invoice.status}`) }}
                     </StatusBadge>
@@ -389,8 +511,18 @@ const cancelInvoice = () => {
                         :href="`/invoices/${invoice.id}/pdf`"
                         class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
                     >
-                        PDF
+                        {{ t('ui.download_pdf') }}
                     </a>
+                    <Link
+                        v-if="
+                            auth.user &&
+                            !auth.user.email_verified_at &&
+                            ['issued', 'paid'].includes(invoice.status)
+                        "
+                        href="/verify-email"
+                        class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
+                        >{{ t('auth.verify.title') }}</Link
+                    >
                     <button
                         v-if="email_defaults"
                         class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
@@ -399,15 +531,7 @@ const cancelInvoice = () => {
                         {{ t('invoice_email.send') }}
                     </button>
                     <button
-                        v-if="
-                            isPayableDocument &&
-                            !(
-                                invoice.document_type === 'proforma' &&
-                                invoice.final_invoice_id
-                            ) &&
-                            (invoice.status === 'issued' ||
-                                invoice.status === 'paid')
-                        "
+                        v-if="canManagePayments"
                         class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
                         @click="openPayment"
                     >
@@ -415,12 +539,8 @@ const cancelInvoice = () => {
                     </button>
                     <button
                         v-if="
+                            canManagePayments &&
                             invoice.status === 'issued' &&
-                            isPayableDocument &&
-                            !(
-                                invoice.document_type === 'proforma' &&
-                                invoice.final_invoice_id
-                            ) &&
                             invoice.payment_summary?.amount_due !== '0.00'
                         "
                         class="rounded-xl bg-primary px-4 py-2 text-xs text-white"
@@ -459,16 +579,125 @@ const cancelInvoice = () => {
                     >
                         {{ t('corrections.create_credit_note') }}
                     </Link>
-                    <button
-                        v-if="invoice.can_cancel"
-                        class="rounded-xl border border-error-red px-4 py-2 text-xs text-error-red"
-                        @click="openCancellation"
-                    >
-                        {{ t('corrections.cancel_invoice') }}
-                    </button>
                 </template>
             </PageHeader>
-
+            <PdfPreview
+                ref="preview"
+                :close-label="t('ui.close')"
+                :filename="invoice.number + '.pdf'"
+            />
+            <div class="flex flex-wrap gap-4 text-sm">
+                <button
+                    v-if="invoice.status !== 'draft'"
+                    class="text-primary font-semibold"
+                    :disabled="loadingPdf"
+                    @click="previewIssued"
+                >
+                    {{ t('workspace.preview') }} PDF
+                </button>
+                <p v-if="failedPdf" role="alert" class="text-error-red">
+                    {{ t('errors.failed_response') }}
+                </p>
+                <details
+                    v-if="
+                        ['invoice', 'proforma'].includes(invoice.document_type)
+                    "
+                >
+                    <summary class="text-primary font-semibold">
+                        {{ t('ui.actions') }}
+                    </summary>
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        <Link
+                            v-if="
+                                auth.user &&
+                                invoice.document_type === 'invoice' &&
+                                invoice.currency === 'CZK' &&
+                                !invoice.source_proforma_id &&
+                                ['issued', 'paid'].includes(invoice.status)
+                            "
+                            :href="'/recurring-invoices?invoice=' + invoice.id"
+                            class="rounded-xl border px-3 py-2 text-xs font-semibold"
+                            >{{ t('workspace.schedules') }}</Link
+                        >
+                        <a
+                            v-if="
+                                invoice.document_type === 'invoice' &&
+                                !invoice.source_proforma_id &&
+                                ['issued', 'paid'].includes(invoice.status)
+                            "
+                            :href="'/invoices/' + invoice.id + '/isdoc'"
+                            download
+                            class="rounded-xl border px-3 py-2 text-xs font-semibold"
+                            >ISDOC</a
+                        >
+                        <button
+                            v-if="
+                                ['invoice', 'proforma'].includes(
+                                    invoice.document_type,
+                                )
+                            "
+                            class="rounded-xl border border-primary px-4 py-2 text-xs text-primary"
+                            @click="
+                                router.post(
+                                    '/invoices/' + invoice.id + '/duplicate',
+                                )
+                            "
+                        >
+                            {{ t('workspace.duplicate') }}
+                        </button>
+                        <button
+                            v-if="invoice.can_cancel"
+                            class="rounded-xl border border-error-red px-4 py-2 text-xs text-error-red"
+                            @click="openCancellation"
+                        >
+                            {{ t('corrections.cancel_invoice') }}
+                        </button>
+                    </div>
+                </details>
+                <details>
+                    <summary class="text-primary font-semibold">
+                        {{ t('invoicing_tools.note') }}
+                    </summary>
+                    <form @submit.prevent="addNote" class="grid gap-3 p-3">
+                        <label
+                            >{{ t('invoicing_tools.note_hint')
+                            }}<textarea
+                                required
+                                maxlength="1000"
+                                class="block border rounded-lg w-full"
+                                v-model="internalNote"
+                            /></label
+                        ><button type="submit" class="text-primary font-bold">
+                            {{ t('common.save') }}
+                        </button>
+                    </form>
+                </details>
+                <details v-if="activity.length" class="grow">
+                    <summary class="text-primary font-semibold">
+                        {{ t('ui.timeline') }} ({{ activity.length }})
+                    </summary>
+                    <ol
+                        class="mt-3 rounded-xl border bg-surface-container-lowest p-4"
+                    >
+                        <li
+                            v-for="(event, index) in activity"
+                            :key="index"
+                            class="flex flex-wrap gap-3 border-l-2 border-primary pl-4 py-2 break-all"
+                        >
+                            <time
+                                class="text-on-surface-variant tabular-nums"
+                                >{{
+                                    event.at.length === 10
+                                        ? new Date(event.at).toLocaleDateString(
+                                              locale,
+                                              { timeZone: 'UTC' },
+                                          )
+                                        : dateTime(event.at)
+                                }}</time>{{ event.label }}
+                        </li>
+                    </ol>
+                </details>
+            </div>
             <Card
                 v-if="invoice.document_type === 'proforma'"
                 class="border-amber-300 bg-amber-50 text-sm text-amber-900"
@@ -633,7 +862,7 @@ const cancelInvoice = () => {
                             class="font-semibold text-primary"
                             >{{ document.original_document_number }}</Link
                         >
-                        <span>{{ document.paid_on }}</span>
+                        <span>{{ formatDate(document.paid_on, locale) }}</span>
                         <Link
                             v-for="correction in document.corrections"
                             :key="correction.id"
@@ -651,19 +880,31 @@ const cancelInvoice = () => {
                 </div>
             </Card>
 
-            <Card>
-                <dl class="grid gap-4 text-sm sm:grid-cols-3">
+            <Card class="flex flex-wrap gap-5 items-center">
+                <dl
+                    class="flex flex-1 flex-wrap items-center gap-x-10 gap-y-3 text-sm"
+                >
+                    <div v-if="invoice.payment_summary && invoice.payment_qr">
+                        <dt class="text-xs text-on-surface-variant">
+                            {{ t('payments.remaining') }}
+                        </dt>
+                        <dd
+                            class="font-semibold tabular-nums text-xl text-primary"
+                        >
+                            {{ money(invoice.payment_summary.amount_due) }}
+                        </dd>
+                    </div>
                     <div>
                         <dt class="text-xs text-on-surface-variant">
                             {{ t('fields.issue_date') }}
                         </dt>
-                        <dd>{{ invoice.issue_date }}</dd>
+                        <dd>{{ formatDate(invoice.issue_date, locale) }}</dd>
                     </div>
                     <div v-if="isAdvanceTaxDocument">
                         <dt class="text-xs text-on-surface-variant">
                             {{ t('advance_tax.payment_date') }}
                         </dt>
-                        <dd>{{ invoice.tax_date }}</dd>
+                        <dd>{{ formatDate(invoice.tax_date, locale) }}</dd>
                     </div>
                     <div>
                         <dt class="text-xs text-on-surface-variant">
@@ -676,16 +917,34 @@ const cancelInvoice = () => {
                                     : ''
                             "
                         >
-                            {{ invoice.due_date || '—' }}
+                            {{ formatDate(invoice.due_date, locale) }}
                         </dd>
                     </div>
-                    <div>
+                    <div v-if="invoice.project_name">
                         <dt class="text-xs text-on-surface-variant">
                             {{ t('fields.project') }}
                         </dt>
                         <dd>{{ invoice.project_name || '—' }}</dd>
                     </div>
                 </dl>
+                <details
+                    v-if="invoice.payment_qr"
+                    class="text-sm font-semibold text-primary"
+                >
+                    <summary
+                        class="flex items-center gap-2 rounded-lg border px-3 py-2"
+                    >
+                        <QrCode :size="18" />{{ t('ui.qr')
+                        }}<ChevronDown :size="15" />
+                    </summary>
+                    <img
+                        class="mt-2 mx-auto"
+                        :src="invoice.payment_qr"
+                        width="180"
+                        height="180"
+                        :alt="t('ui.qr')"
+                    />
+                </details>
             </Card>
 
             <Card v-if="isAdvanceTaxDocument">
@@ -974,12 +1233,7 @@ const cancelInvoice = () => {
                         </p>
                     </div>
                     <Button
-                        v-if="
-                            !(
-                                invoice.document_type === 'proforma' &&
-                                invoice.final_invoice_id
-                            )
-                        "
+                        v-if="canManagePayments"
                         class="shrink-0"
                         @click="openPayment"
                     >
@@ -1002,7 +1256,7 @@ const cancelInvoice = () => {
                             <div class="flex flex-wrap items-center gap-2">
                                 <strong class="text-sm">
                                     {{ money(payment.amount) }} ·
-                                    {{ payment.paid_on }}
+                                    {{ formatDate(payment.paid_on, locale) }}
                                 </strong>
                                 <StatusBadge
                                     :status="
@@ -1056,7 +1310,12 @@ const cancelInvoice = () => {
                                     >
                                         <strong
                                             >{{ money(refund.amount) }} ·
-                                            {{ refund.refunded_on }}</strong
+                                            {{
+                                                formatDate(
+                                                    refund.refunded_on,
+                                                    locale,
+                                                )
+                                            }}</strong
                                         >
                                         <StatusBadge
                                             v-if="refund.reversed_at"
@@ -1090,7 +1349,11 @@ const cancelInvoice = () => {
                                         </Link>
                                     </div>
                                     <button
-                                        v-if="!refund.reversed_at"
+                                        v-if="
+                                            canManagePayments &&
+                                            !payment.allocated &&
+                                            !refund.reversed_at
+                                        "
                                         class="mt-2 text-error-red"
                                         @click="
                                             openRefundReversal(payment, refund)
@@ -1118,6 +1381,7 @@ const cancelInvoice = () => {
                             </p>
                             <Button
                                 v-if="
+                                    canManagePayments &&
                                     !payment.reversed_at &&
                                     !payment.allocated &&
                                     !payment.refunds.some(
@@ -1132,12 +1396,10 @@ const cancelInvoice = () => {
                             <Button
                                 v-if="
                                     invoice.document_type === 'proforma' &&
+                                    canManagePayments &&
                                     !payment.reversed_at &&
                                     !payment.allocated &&
-                                    Number(payment.refundable_amount) > 0 &&
-                                    !['issued', 'paid'].includes(
-                                        invoice.final_invoice_status ?? '',
-                                    )
+                                    Number(payment.refundable_amount) > 0
                                 "
                                 class="mt-2 ml-2 border-outline-glass bg-white text-primary shadow-none"
                                 @click="openRefund(payment)"
@@ -1172,7 +1434,29 @@ const cancelInvoice = () => {
                 </div>
             </Card>
 
-            <Card v-if="invoice.status !== 'draft'">
+            <p
+                v-if="!auth.user && invoice.status !== 'draft'"
+                class="text-sm text-on-surface-variant"
+            >
+                {{ t('guest.pdf') }}
+                <span v-if="$page.props.guest_until"
+                    >{{
+                        t('invoicing_tools.expiry', {
+                            date: $page.props.guest_until,
+                        })
+                    }}
+                    <Link
+                        class="font-semibold underline"
+                        href="/guest/workspace"
+                        >{{ t('invoicing_tools.recovery') }}</Link
+                    >
+                    ·
+                    <a href="/exports" download class="underline">{{
+                        t('workspace.export')
+                    }}</a></span
+                >
+            </p>
+            <Card v-if="auth.user && invoice.status !== 'draft'">
                 <div class="mb-4 flex items-center justify-between gap-3">
                     <div>
                         <h2 class="font-heading text-lg font-bold">
@@ -1467,6 +1751,8 @@ const cancelInvoice = () => {
                         <Input
                             id="refund-date"
                             v-model="refundForm.refunded_on"
+                            :min="refundPayment?.paid_on"
+                            :max="businessDate()"
                             type="date"
                             required
                             :invalid="Boolean(refundErrors.refunded_on)"
@@ -1578,7 +1864,7 @@ const cancelInvoice = () => {
             panel-class="max-w-xl"
             @close="closeEmail"
         >
-            <form class="grid gap-4" @submit.prevent="sendEmail">
+            <form class="grid gap-4" novalidate @submit.prevent="sendEmail">
                 <div>
                     <h2
                         id="invoice-email-title"

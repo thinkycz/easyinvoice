@@ -18,6 +18,7 @@ export interface AgentRunBridge {
     isPolling: Ref<boolean>;
     start: (params: {
         prompt: string;
+        readWorkspace?: boolean;
         conversationId: string | null;
     }) => Promise<AgentRunSnapshot>;
     cancel: () => Promise<void>;
@@ -256,6 +257,7 @@ export function useAgentRunBridge(
 
     async function start(params: {
         prompt: string;
+        readWorkspace?: boolean;
         conversationId: string | null;
     }): Promise<AgentRunSnapshot> {
         currentAbort?.abort();
@@ -272,6 +274,7 @@ export function useAgentRunBridge(
             },
             body: JSON.stringify({
                 prompt: params.prompt,
+                read_workspace: params.readWorkspace,
                 conversation_id: params.conversationId,
             }),
         });

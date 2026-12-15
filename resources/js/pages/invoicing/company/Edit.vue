@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import { reactive } from 'vue';
-import { router, usePage } from '@inertiajs/vue3';
+import { router } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import AppLayout from '@/layouts/AppLayout.vue';
 import Button from '@/components/ui/Button.vue';
 import Card from '@/components/ui/Card.vue';
-import Input from '@/components/ui/Input.vue';
-import Label from '@/components/ui/Label.vue';
+import FormErrors from '@/components/ui/FormErrors.vue';
+import SupplierFields from '@/components/SupplierFields.vue';
+
 import PageHeader from '@/components/ui/PageHeader.vue';
-import type { Company, SharedProps } from '@/types';
+import type { Company } from '@/types';
 
 const props = defineProps<{ company: Company | null }>();
 const { t } = useI18n();
-const page = usePage<SharedProps>();
 const form = reactive({
+    effective_on: '',
+    document_language: props.company?.document_language ?? 'cs',
+    bic: props.company?.bic ?? '',
+    register_entry: props.company?.register_entry ?? '',
     legal_name: props.company?.legal_name ?? '',
     display_name: props.company?.display_name ?? '',
     registration_number: props.company?.registration_number ?? '',
@@ -41,106 +45,19 @@ const submit = () => router.post('/invoicing/company', form);
                     class="grid gap-5 sm:grid-cols-2"
                     @submit.prevent="submit"
                 >
-                    <div class="sm:col-span-2">
-                        <Label for="legal_name" required>{{
-                            t('fields.legal_name')
-                        }}</Label
-                        ><Input
-                            id="legal_name"
-                            v-model="form.legal_name"
+                    <FormErrors /><label
+                        v-if="
+                            company &&
+                            company.is_vat_payer !== form.is_vat_payer
+                        "
+                        class="sm:col-span-2"
+                        >{{ t('invoicing_tools.effective')
+                        }}<input
+                            type="date"
+                            v-model="form.effective_on"
                             required
-                        />
-                        <p class="text-xs text-error-red">
-                            {{ page.props.errors.legal_name }}
-                        </p>
-                    </div>
-                    <div>
-                        <Label for="registration_number" required>{{
-                            t('fields.registration_number')
-                        }}</Label
-                        ><Input
-                            id="registration_number"
-                            v-model="form.registration_number"
-                            required
-                        />
-                    </div>
-                    <div>
-                        <Label for="vat_number">{{
-                            t('fields.vat_number')
-                        }}</Label
-                        ><Input id="vat_number" v-model="form.vat_number" />
-                    </div>
-                    <label class="sm:col-span-2 flex items-center gap-2 text-sm"
-                        ><input v-model="form.is_vat_payer" type="checkbox" />{{
-                            t('fields.vat_payer')
-                        }}</label
-                    >
-                    <div class="sm:col-span-2">
-                        <Label for="street" required>{{
-                            t('fields.street')
-                        }}</Label
-                        ><Input id="street" v-model="form.street" required />
-                    </div>
-                    <div>
-                        <Label for="city" required>{{ t('fields.city') }}</Label
-                        ><Input id="city" v-model="form.city" required />
-                    </div>
-                    <div>
-                        <Label for="postal_code" required>{{
-                            t('fields.postal_code')
-                        }}</Label
-                        ><Input
-                            id="postal_code"
-                            v-model="form.postal_code"
-                            required
-                        />
-                    </div>
-                    <div>
-                        <Label for="email" required>{{
-                            t('fields.email')
-                        }}</Label
-                        ><Input
-                            id="email"
-                            v-model="form.email"
-                            type="email"
-                            required
-                        />
-                    </div>
-                    <div>
-                        <Label for="phone">{{ t('fields.phone') }}</Label
-                        ><Input id="phone" v-model="form.phone" />
-                    </div>
-                    <div>
-                        <Label for="bank_account" required>{{
-                            t('fields.bank_account')
-                        }}</Label
-                        ><Input
-                            id="bank_account"
-                            v-model="form.bank_account"
-                            required
-                        />
-                    </div>
-                    <div>
-                        <Label for="bank_code" required>{{
-                            t('fields.bank_code')
-                        }}</Label
-                        ><Input
-                            id="bank_code"
-                            v-model="form.bank_code"
-                            required
-                        />
-                    </div>
-                    <div>
-                        <Label for="default_due_days" required>{{
-                            t('fields.due_days')
-                        }}</Label
-                        ><Input
-                            id="default_due_days"
-                            v-model="form.default_due_days"
-                            type="number"
-                            required
-                        />
-                    </div>
+                            class="block" /></label
+                    ><SupplierFields :form="form" />
                     <div class="sm:col-span-2 flex justify-end">
                         <Button type="submit">{{ t('common.save') }}</Button>
                     </div>

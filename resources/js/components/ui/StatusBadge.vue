@@ -6,22 +6,22 @@ const tone = computed(() =>
     props.status === 'active' ||
     props.status === 'sent' ||
     props.status === 'settled'
-        ? 'bg-emerald-100 text-emerald-800'
+        ? 'bg-success/10 text-success'
         : props.status === 'issued' ||
             props.status === 'paused' ||
             props.status === 'queued' ||
             props.status === 'partial'
-          ? 'bg-amber-100 text-amber-800'
+          ? 'bg-primary/10 text-primary'
           : props.status === 'failed' || props.status === 'overpaid'
-            ? 'bg-red-100 text-red-800'
-            : 'bg-slate-100 text-slate-700',
+            ? 'bg-error-red/10 text-error-red'
+            : 'bg-surface-container-low text-on-surface-variant',
 );
 </script>
 
 <template>
     <span
         :class="[
-            'rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide',
+            'rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap',
             tone,
         ]"
         ><slot>{{ status }}</slot></span

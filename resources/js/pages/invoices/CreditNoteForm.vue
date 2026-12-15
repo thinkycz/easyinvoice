@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, reactive } from 'vue';
-import { router, usePage } from '@inertiajs/vue3';
+import { router } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import AppLayout from '@/layouts/AppLayout.vue';
 import Button from '@/components/ui/Button.vue';
 import Card from '@/components/ui/Card.vue';
-import FieldError from '@/components/ui/FieldError.vue';
+import FormErrors from '@/components/ui/FormErrors.vue';
 import Input from '@/components/ui/Input.vue';
 import Label from '@/components/ui/Label.vue';
 import PageHeader from '@/components/ui/PageHeader.vue';
 import { calculateCreditNotePreview } from '@/lib/creditNoteCalculator';
-import type { Invoice, InvoiceItem, SharedProps } from '@/types';
+import type { Invoice, InvoiceItem } from '@/types';
 
 const props = defineProps<{
     credit_note: Invoice | null;
@@ -18,7 +18,6 @@ const props = defineProps<{
     defaults: { issue_date: string; correction_date: string } | null;
 }>();
 const { t } = useI18n();
-const page = usePage<SharedProps>();
 type CreditItem = InvoiceItem & { corrected_invoice_item_id: number };
 const positive = (value: string) => String(Math.abs(Number(value)).toFixed(2));
 const fromOriginal = (item: InvoiceItem): CreditItem => ({
@@ -60,7 +59,7 @@ const preview = computed(() => calculateCreditNotePreview(form.items, true));
 const money = (value: number) =>
     new Intl.NumberFormat('cs-CZ', {
         style: 'currency',
-        currency: 'CZK',
+        currency: props.original_invoice.currency,
     }).format(value);
 const addItem = (item: InvoiceItem) => form.items.push(fromOriginal(item));
 const removeItem = (index: number) => form.items.splice(index, 1);
@@ -85,6 +84,7 @@ const submit = () =>
                 :description="`${t('corrections.corrects_invoice')} ${original_invoice.number}`"
             />
             <form class="space-y-5" @submit.prevent="submit">
+                <FormErrors />
                 <Card class="grid gap-5 sm:grid-cols-2">
                     <div>
                         <Label for="credit_issue_date" required>{{
@@ -96,7 +96,6 @@ const submit = () =>
                             type="date"
                             required
                         />
-                        <FieldError :message="page.props.errors.issue_date" />
                     </div>
                     <div>
                         <Label for="credit_correction_date" required>{{
@@ -108,9 +107,6 @@ const submit = () =>
                             type="date"
                             required
                         />
-                        <FieldError
-                            :message="page.props.errors.correction_date"
-                        />
                     </div>
                     <div class="sm:col-span-2">
                         <Label for="credit_reason" required>{{
@@ -121,9 +117,6 @@ const submit = () =>
                             v-model="form.correction_reason"
                             required
                             class="min-h-24 w-full rounded-xl border border-outline-glass bg-white p-3 text-xs outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
-                        />
-                        <FieldError
-                            :message="page.props.errors.correction_reason"
                         />
                     </div>
                 </Card>
@@ -215,7 +208,7 @@ const submit = () =>
                             + {{ item.description }}
                         </button>
                     </div>
-                    <FieldError :message="page.props.errors.items" />
+
                     <div class="flex flex-wrap justify-end gap-6 text-sm">
                         <span
                             >{{ t('invoices.net') }}:

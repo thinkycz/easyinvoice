@@ -9,6 +9,9 @@ export interface AuthUser {
 export interface Company {
     id: number;
     legal_name: string;
+    register_entry: string | null;
+    document_language: string;
+    bic: string | null;
     display_name: string | null;
     registration_number: string | null;
     vat_number: string | null;
@@ -126,6 +129,7 @@ export interface InvoicePaymentRefund {
 }
 
 export interface Invoice {
+    payment_qr?: string | null;
     id: number;
     client_id: number;
     client_name: string;
@@ -136,7 +140,10 @@ export interface Invoice {
     issue_date: string;
     tax_date: string | null;
     due_date: string | null;
-    currency: 'CZK';
+    currency: 'CZK' | 'EUR' | 'USD' | 'GBP';
+    exchange_rate?: string | null;
+    rate_date?: string | null;
+    rate_source?: string | null;
     notes: string | null;
     total_without_vat: string;
     total_vat: string;
@@ -238,7 +245,7 @@ export interface AdvanceTaxDeliveryIssue {
     invoice_id: number;
     number: string | null;
     document_type: 'advance_tax_document' | 'advance_tax_correction';
-    state: 'missing_recipient' | 'delivery_failed';
+    state: 'missing_recipient' | 'delivery_failed' | 'not_sent';
 }
 
 export interface AdvanceTaxRefundIssue {
@@ -300,6 +307,7 @@ export interface AppMeta {
     name: string;
     locale: string;
     locales: string[];
+    assistant_enabled: boolean;
 }
 
 export interface FlashProps {
@@ -363,6 +371,7 @@ export interface AgentRunSnapshot {
 }
 
 export interface SharedProps {
+    guest_until: string | null;
     [key: string]: unknown;
 
     app: AppMeta;

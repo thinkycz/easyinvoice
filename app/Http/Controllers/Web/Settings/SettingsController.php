@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Settings;
 
+use App\Http\Controllers\Web\Concerns\ThrottlesWebRequests;
 use App\Http\Controllers\Web\Concerns\ValidatesWebRequests;
 use App\Models\User;
+use App\Services\WorkspaceDeletionService;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +21,30 @@ use Thinkycz\LaravelCore\Validation\AuthValidity;
 
 class SettingsController
 {
+    use ThrottlesWebRequests;
     use ValidatesWebRequests;
+
+    /**
+     * A signed-in owner must explicitly confirm permanent deletion and reauthenticate.
+     */
+    public function destroy(Request $request): RedirectResponse
+    {
+        $id = User::mustAuth()->getKey();
+        $data = $this->validateRequest($request, ['current_password' => ['required', 'string', 'max:255'], 'confirmed' => ['accepted']]);
+        $this->hit(Limit::perMinute(5)->by('close-account:' . $id));
+        DB::transaction(static function () use ($id, $data): void {
+            $user = User::query()->whereKey($id)->whereNotNull('email')->lockForUpdate()->firstOrFail();
+            if (!Resolver::resolveHasher()->check($data->assertString('current_password'), $user->getAuthPassword())){
+                Thrower::default()->message('current_password', Typer::assertString(\__('auth.password')))->throw();
+            }
+            Resolver::resolve(WorkspaceDeletionService::class)->removeLocked($user);
+        });
+        Resolver::resolveDatabaseTokenGuard('users')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return Resolver::resolveRedirector()->to('/');
+    }
 
     /**
      * Show the unified settings page.

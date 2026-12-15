@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use InvalidArgumentException;
+use Thinkycz\LaravelCore\Support\Thrower;
+use Thinkycz\LaravelCore\Support\Typer;
 
 class InvoiceCalculatorService
 {
@@ -25,12 +27,14 @@ class InvoiceCalculatorService
             $quantityThousandths = $this->toScaledInteger($item['quantity'], 3);
             $unitPriceCents = $this->toScaledInteger($item['unit_price_without_vat'], 2);
             $rateHundredths = $isVatPayer ? $this->toScaledInteger($item['vat_rate'], 2) : 0;
+            if ($quantityThousandths > 0 && $unitPriceCents > \intdiv(99999999999999499, $quantityThousandths)){$this->rejectOverflow(); }
             $lineNetCents = $this->divideHalfUp($quantityThousandths * $unitPriceCents, 1000);
             $lineVatCents = $this->divideHalfUp($lineNetCents * $rateHundredths, 10000);
             $lineGrossCents = $lineNetCents + $lineVatCents;
 
             $totalNetCents += $lineNetCents;
             $totalVatCents += $lineVatCents;
+            if ($totalNetCents + $totalVatCents > 99999999999999){$this->rejectOverflow(); }
 
             $calculated[] = [
                 'description' => $item['description'],
@@ -100,5 +104,13 @@ class InvoiceCalculatorService
             3 => 1000,
             default => throw new InvalidArgumentException('Unsupported decimal scale.'),
         };
+    }
+
+    /**
+     * Reject totals that cannot be persisted in DECIMAL(14,2).
+     */
+    private function rejectOverflow(): never
+    {
+        Thrower::default()->message('items', Typer::assertString(\__('Invoice total exceeds the supported amount.')))->throw();
     }
 }

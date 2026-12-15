@@ -25,17 +25,17 @@ use Thinkycz\LaravelCore\Support\Typer;
     $client = Typer::assertInstance(ClientFactory::new()->createOne(['company_id' => $company->getKey()]), Client::class);
     $unpaid = Typer::assertInstance(InvoiceFactory::new()->createOne([
         'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
-        'number' => '2609101', 'status' => InvoiceStatusEnum::ISSUED->value, 'total_with_vat' => '100.00', 'issued_at' => '2026-09-01 10:00:00',
+        'number' => '2609101', 'issue_date' => '2026-09-01', 'due_date' => '2026-09-15', 'status' => InvoiceStatusEnum::ISSUED->value, 'total_with_vat' => '100.00', 'issued_at' => '2026-09-01 10:00:00',
     ]), Invoice::class);
     $partial = Typer::assertInstance(InvoiceFactory::new()->createOne([
         'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
-        'number' => '2609102', 'status' => InvoiceStatusEnum::ISSUED->value, 'total_with_vat' => '100.00', 'issued_at' => '2026-09-01 10:00:00',
+        'number' => '2609102', 'issue_date' => '2026-09-02', 'due_date' => '2026-09-09', 'status' => InvoiceStatusEnum::ISSUED->value, 'total_with_vat' => '100.00', 'issued_at' => '2026-09-01 10:00:00',
     ]), Invoice::class);
     $service = new InvoicePaymentService();
     $service->record($partial, $company, $user, '25.00', '2026-09-05', InvoicePaymentSourceEnum::MANUAL, null, null, null);
     InvoiceFactory::new()->createOne([
         'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
-        'number' => '2609103', 'document_type' => InvoiceDocumentTypeEnum::CREDIT_NOTE->value,
+        'number' => '2609103', 'issue_date' => '2026-09-03', 'document_type' => InvoiceDocumentTypeEnum::CREDIT_NOTE->value,
         'corrected_invoice_id' => $partial->getKey(), 'status' => InvoiceStatusEnum::ISSUED->value,
         'total_with_vat' => '-20.00', 'due_date' => null, 'issued_at' => '2026-09-03 10:00:00',
     ]);
@@ -43,10 +43,16 @@ use Thinkycz\LaravelCore\Support\Typer;
     $response = $this->be($user, 'users')->get('/invoices?settlement=partial', $this->inertiaHeaders());
     $response->assertOk();
     $response->assertJsonPath('props.filters.settlement', 'partial');
+    $response->assertJsonPath('props.summaries.open.0.records', 2);
+    \expect(Typer::mustParseFloat($response->json('props.summaries.open.0.amount')))->toBe(155.0);
     $response->assertJsonCount(1, 'props.invoices.data');
     $response->assertJsonPath('props.invoices.data.0.id', $partial->getKey());
     $response->assertJsonPath('props.invoices.data.0.payment_summary.amount_due', '55.00');
     \expect($unpaid->getKey())->not->toBe($partial->getKey());
+
+    $this->get('/invoices?sort=oldest', $this->inertiaHeaders())->assertJsonPath('props.invoices.data.0.id', $unpaid->getKey());
+    $this->get('/invoices?sort=due', $this->inertiaHeaders())->assertJsonPath('props.invoices.data.2.document_type', 'credit_note');
+    $this->get('/invoices?sort=other', $this->inertiaHeaders())->assertJsonPath('props.filters.sort', 'latest');
 
     $credits = $this->be($user, 'users')->get('/invoices?document_type=credit_note', $this->inertiaHeaders());
     $credits->assertOk()->assertJsonCount(1, 'props.invoices.data');
@@ -71,7 +77,7 @@ use Thinkycz\LaravelCore\Support\Typer;
 
     $this->be($user, 'users')->post('/invoices/' . $invoice->getKey() . '/issue')->assertRedirect();
     $invoice->refresh();
-    \expect($invoice->getNumber())->toBe('2608001')->and($invoice->getCompanySnapshot())->not->toBeNull();
+    \expect($invoice->getNumber())->toBe('2608001')->and($invoice->getCompanySnapshot())->not->toBeNull()->and($invoice->getCompanySnapshot()['template_version'] ?? null)->toBe(3);
     $pdfBeforePayment = $this->be($user, 'users')->get('/invoices/' . $invoice->getKey() . '/pdf');
     $pdfBeforePayment->assertOk()->assertHeader('content-type', 'application/pdf');
     $this->be($user, 'users')->post('/invoices/' . $invoice->getKey() . '/mark-paid', ['paid_at' => '2026-08-10'])->assertRedirect();

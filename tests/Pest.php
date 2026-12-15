@@ -30,3 +30,15 @@ function assertInertiaFlash(TestResponse $response, string $key, mixed $message)
 
     \expect($flashed)->toBe($message);
 }
+
+/**
+ * @return array<string, bool|int|string|null>
+ */
+function guestCompanyPayload(): array
+{
+    return [
+        'legal_name' => 'Test s.r.o.', 'display_name' => null, 'register_entry' => 'MS Praha, C 123', 'registration_number' => '27074358', 'vat_number' => 'CZ27074358',
+        'is_vat_payer' => true, 'street' => 'Test 1', 'city' => 'Praha', 'postal_code' => '11000', 'email' => 'info@example.test',
+        'phone' => null, 'bank_account' => '123456789', 'bank_code' => '2010', 'default_due_days' => 14,
+    ];
+}

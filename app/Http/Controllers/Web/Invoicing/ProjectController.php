@@ -6,11 +6,13 @@ namespace App\Http\Controllers\Web\Invoicing;
 
 use App\Enums\ProjectStatusEnum;
 use App\Http\Controllers\Web\Concerns\ResolvesInvoicingScopeTrait;
+use App\Http\Controllers\Web\Concerns\ThrottlesWebRequests;
 use App\Http\Controllers\Web\Concerns\ValidatesWebRequests;
 use App\Http\Validation\ProjectValidity;
 use App\Models\Client;
 use App\Models\Project;
 use App\Services\InvoicingDataService;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -21,7 +23,13 @@ use Thinkycz\LaravelCore\Support\Typer;
 class ProjectController
 {
     use ResolvesInvoicingScopeTrait;
+    use ThrottlesWebRequests;
     use ValidatesWebRequests;
+
+    /**
+     * Number of records per page.
+     */
+    public const int TAKE = 20;
 
     /**
      * Show the company-scoped project list.
@@ -33,7 +41,7 @@ class ProjectController
         $query = Project::query()->where('company_id', $this->activeCompany()->getKey())->orderBy('name');
         if ($search !== null && $search !== '') { Project::scopeSearch($query, $search); }
         if ($status !== null && $status !== '') { $query->where('status', $status); }
-        $paginator = $query->paginate(20)->withQueryString();
+        $paginator = $query->paginate(self::TAKE)->withQueryString();
         $paginator->through(fn(Project $project): array => Resolver::resolve(InvoicingDataService::class)->project($project));
 
         return Inertia::render('projects/Index', ['projects' => $paginator, 'filters' => ['search' => $search, 'status' => $status], 'statuses' => ProjectStatusEnum::values()]);
@@ -53,6 +61,7 @@ class ProjectController
     public function store(Request $request): RedirectResponse
     {
         $attributes = $this->attributes($request);
+        $this->hit(Limit::perMinute(40)->by('project:' . $request->ip()));
         $project = Project::query()->create(['company_id' => $this->activeCompany()->getKey(), ...$attributes]);
         Inertia::flash('success', \__('Project created.'));
 

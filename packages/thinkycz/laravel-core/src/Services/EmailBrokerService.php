@@ -42,7 +42,7 @@ class EmailBrokerService
      */
     public function validate(string $guard, string $email, string $token): bool
     {
-        if (!Config::inject()->appEnvIs(['production']) && $token === '111111') {
+        if (Config::inject()->appEnvIs(['testing']) && $token === '111111') {
             return true;
         }
 

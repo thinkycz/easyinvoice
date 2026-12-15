@@ -34,14 +34,14 @@ use Thinkycz\LaravelCore\Support\Typer;
         'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
         'document_type' => InvoiceDocumentTypeEnum::PROFORMA->value, 'status' => InvoiceStatusEnum::ISSUED->value,
         'number' => '92608001', 'variable_symbol' => '92608001', 'tax_date' => null,
-        'total_without_vat' => '100.00', 'total_vat' => '21.00', 'total_with_vat' => '121.00',
+        'total_without_vat' => '121.00', 'total_vat' => '0.00', 'total_with_vat' => '121.00',
         'company_snapshot' => ['legal_name' => 'Issuer', 'is_vat_payer' => false],
         'issued_at' => '2026-08-01 10:00:00',
     ]), Invoice::class);
     Typer::assertInstance(InvoiceItemFactory::new()->createOne([
         'invoice_id' => $proforma->getKey(), 'description' => 'Advance', 'quantity' => '1.000',
-        'unit_price_without_vat' => '100.00', 'total_without_vat' => '100.00',
-        'total_vat' => '21.00', 'total_with_vat' => '121.00',
+        'vat_rate_snapshot' => '0.00', 'unit_price_without_vat' => '121.00', 'total_without_vat' => '121.00',
+        'total_vat' => '0.00', 'total_with_vat' => '121.00',
     ]), InvoiceItem::class);
     $payments = new InvoicePaymentService();
     $first = $payments->record($proforma, $company, $user, '40.00', '2026-08-03', InvoicePaymentSourceEnum::MANUAL, null, null, null);
@@ -157,14 +157,14 @@ use Thinkycz\LaravelCore\Support\Typer;
         'company_id' => $company->getKey(), 'client_id' => $client->getKey(), 'created_by' => $user->getKey(),
         'document_type' => InvoiceDocumentTypeEnum::PROFORMA->value, 'status' => InvoiceStatusEnum::ISSUED->value,
         'number' => '92608002', 'variable_symbol' => '92608002', 'tax_date' => null,
-        'total_without_vat' => '100.00', 'total_vat' => '21.00', 'total_with_vat' => '121.00',
+        'total_without_vat' => '121.00', 'total_vat' => '0.00', 'total_with_vat' => '121.00',
         'company_snapshot' => ['legal_name' => 'Issuer', 'is_vat_payer' => false],
         'issued_at' => '2026-08-01 10:00:00',
     ]), Invoice::class);
     InvoiceItemFactory::new()->createOne([
         'invoice_id' => $proforma->getKey(), 'description' => 'Advance', 'quantity' => '1.000',
-        'unit_price_without_vat' => '100.00', 'total_without_vat' => '100.00',
-        'total_vat' => '21.00', 'total_with_vat' => '121.00',
+        'vat_rate_snapshot' => '0.00', 'unit_price_without_vat' => '121.00', 'total_without_vat' => '121.00',
+        'total_vat' => '0.00', 'total_with_vat' => '121.00',
     ]);
     $payments = new InvoicePaymentService();
     $payments->record($proforma, $company, $user, '40.00', '2026-08-03', InvoicePaymentSourceEnum::MANUAL, null, null, null);

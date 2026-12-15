@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Ai\Agents\ChatAgent;
 use App\Jobs\RunChatAgentJob;
 use App\Models\AgentRun;
 use App\Models\User;
@@ -80,4 +81,34 @@ use Thinkycz\LaravelCore\Support\Typer;
     $second->assertJsonPath('run_id', Typer::assertString($first->json('run_id')));
     $second->assertJsonPath('conversation_id', $conversationId);
     $second->assertJsonPath('status', AgentRun::STATUS_RUNNING);
+});
+
+\test('two completed runs retain exactly one prompt and reply per turn in order', function (): void {
+    ChatAgent::fake(['First answer', 'Next answer']);
+    $user = Typer::assertInstance(UserFactory::new()->createOne(), User::class);
+    $first = $this->be($user, 'users')->postJson('/agent/runs', ['prompt' => 'First question'])->assertOk();
+    $conversation = Typer::assertString($first->json('conversation_id'));
+    $this->postJson('/agent/runs', ['prompt' => 'Next question', 'conversation_id' => $conversation])
+        ->assertOk()->assertJsonPath('conversation_id', $conversation);
+
+    \expect(AgentRun::query()->pluck('error')->all())->toBe([null, null]);
+    $this->get('/conversations/' . $conversation, $this->inertiaHeaders())
+        ->assertOk()->assertJsonPath('props.conversation.messages', [
+            ['role' => 'user', 'content' => 'First question'],
+            ['role' => 'assistant', 'content' => 'First answer'],
+            ['role' => 'user', 'content' => 'Next question'],
+            ['role' => 'assistant', 'content' => 'Next answer'],
+        ]);
+    \expect(AgentRun::query()->where('status', AgentRun::STATUS_COMPLETED)->count())->toBe(2);
+});
+
+\test('an assistant failure returns a safe localized error without provider details', function (): void {
+    ChatAgent::fake(static fn(): never => throw new RuntimeException('private provider details'));
+    $user = Typer::assertInstance(UserFactory::new()->createOne(['locale' => 'cs']), User::class);
+    $this->be($user, 'users')->postJson('/agent/runs', ['prompt' => 'Hello'])->assertOk();
+    $run = AgentRun::query()->sole();
+    \expect($run->getStatus())->toBe(AgentRun::STATUS_FAILED)
+        ->and($run->getError())->toBe(\__('The assistant could not respond. Please try again.', [], 'cs'));
+    $stream = $this->get('/agent/runs/stream?run_id=' . $run->getId())->streamedContent();
+    \expect($stream)->toContain('run_failed')->not->toContain('private provider details');
 });

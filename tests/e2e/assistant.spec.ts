@@ -28,22 +28,21 @@ test.describe('Assistant chat UI', () => {
     }) => {
         await register(page);
 
-        await page.route('**/conversations', async (route) => {
-            if (route.request().method() !== 'POST') {
-                await route.fallback();
-
-                return;
-            }
-
-            await route.fulfill({
-                status: 200,
-                headers: {
-                    'Content-Type': 'text/event-stream',
-                    'X-Conversation-ID': 'e2e-failed-conversation',
+        await page.route('**/agent/runs', (route) =>
+            route.fulfill({
+                json: {
+                    run_id: 'test-run',
+                    conversation_id: 'e2e-failed-conversation',
+                    status: 'queued',
                 },
-                body: 'data: {"type":"error","message":"Failed to generate response. Please try again."}\n\n',
-            });
-        });
+            }),
+        );
+        await page.route('**/agent/runs/stream?*', (route) =>
+            route.fulfill({
+                contentType: 'text/event-stream',
+                body: 'data: {"id":1,"type":"run_failed","error":"Failed to generate response. Please try again."}\n\n',
+            }),
+        );
 
         await page
             .getByPlaceholder('Type a message...')
@@ -51,7 +50,9 @@ test.describe('Assistant chat UI', () => {
         await page.keyboard.press('Enter');
 
         await expect(
-            page.getByText('Failed to generate response. Please try again.'),
+            page
+                .getByRole('alert')
+                .getByText('Failed to generate response. Please try again.'),
         ).toBeVisible();
         await expect(
             page.getByRole('link', { name: /Hello failing AI/ }),

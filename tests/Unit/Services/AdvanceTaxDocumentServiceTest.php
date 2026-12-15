@@ -35,10 +35,10 @@ use Thinkycz\LaravelCore\Support\Typer;
  *
  * @return array{0:Company,1:User,2:Invoice}
  */
-function advanceTaxFixture(string|null $clientEmail = 'client@example.test'): array
+function advanceTaxFixture(string|null $clientEmail = 'client@example.test', bool $payer = true): array
 {
     $user = Typer::assertInstance(UserFactory::new()->createOne(), User::class);
-    $company = Typer::assertInstance(CompanyFactory::new()->createOne(['is_vat_payer' => true]), Company::class);
+    $company = Typer::assertInstance(CompanyFactory::new()->createOne(['is_vat_payer' => $payer]), Company::class);
     $client = Typer::assertInstance(ClientFactory::new()->createOne([
         'company_id' => $company->getKey(), 'email' => $clientEmail,
     ]), Client::class);
@@ -47,7 +47,7 @@ function advanceTaxFixture(string|null $clientEmail = 'client@example.test'): ar
         'number' => '92608001', 'variable_symbol' => '92608001', 'issue_date' => '2026-08-01', 'tax_date' => null,
         'due_date' => '2026-08-15', 'document_type' => InvoiceDocumentTypeEnum::PROFORMA->value,
         'status' => InvoiceStatusEnum::ISSUED->value, 'total_without_vat' => '200.00', 'total_vat' => '33.00',
-        'total_with_vat' => '233.00', 'company_snapshot' => ['legal_name' => 'Issuer', 'is_vat_payer' => true],
+        'total_with_vat' => '233.00', 'company_snapshot' => ['legal_name' => 'Issuer', 'is_vat_payer' => $payer],
         'client_snapshot' => ['name' => 'Client', 'email' => $clientEmail], 'bank_snapshot' => [],
         'issued_at' => '2026-08-01 09:00:00',
     ]), Invoice::class);
@@ -209,9 +209,7 @@ function advanceTaxFixture(string|null $clientEmail = 'client@example.test'): ar
 
 \test('non vat proforma payment keeps the existing ledger behavior without tax documents', function (): void {
     Notification::fake();
-    [$company, $user, $proforma] = \advanceTaxFixture();
-    $company->update(['is_vat_payer' => false]);
-    $proforma->update(['company_snapshot' => ['legal_name' => 'Issuer', 'is_vat_payer' => false]]);
+    [$company, $user, $proforma] = \advanceTaxFixture(payer: false);
 
     (new InvoicePaymentService())->record(
         $proforma,

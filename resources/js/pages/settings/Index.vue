@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Form } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { Form, router } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppLayout from '@/layouts/AppLayout.vue';
 import Button from '@/components/ui/Button.vue';
@@ -12,6 +12,33 @@ import { useBoundLocale } from '@/composables/useBoundLocale';
 import { useSharedProps } from '@/composables/useSharedProps';
 import { fieldError } from '@/composables/useFieldError';
 
+const passwordToDelete = ref(''),
+    confirmed = ref(false),
+    deleting = ref(false),
+    failure = ref('');
+function closeAccount() {
+    deleting.value = true;
+    router.post(
+        '/settings/delete',
+        {
+            confirmed: confirmed.value,
+            current_password: passwordToDelete.value,
+        },
+        {
+            onError: (errors) => {
+                failure.value = String(
+                    errors.current_password ??
+                        errors.confirmed ??
+                        t('invoicing_tools.blocked'),
+                );
+            },
+            onFinish: () => {
+                deleting.value = false;
+                passwordToDelete.value = '';
+            },
+        },
+    );
+}
 const { user, app } = useSharedProps();
 const { t, te } = useI18n();
 
@@ -27,7 +54,9 @@ const localeOptions = computed(() =>
 
 <template>
     <AppLayout :title="t('settings.title')">
-        <div class="mx-auto flex w-full max-w-2xl flex-col gap-6">
+        <div
+            class="mx-auto flex w-full max-w-2xl flex-col gap-6 overflow-y-auto pb-10"
+        >
             <header>
                 <h1
                     class="font-heading text-2xl font-bold tracking-tight text-on-surface"
@@ -179,6 +208,48 @@ const localeOptions = computed(() =>
                         </Button>
                     </div>
                 </Form>
+            </section>
+            <section class="grid gap-3 p-5 border rounded-xl text-sm">
+                <a href="/exports" download class="underline font-semibold">{{
+                    t('invoicing_tools.backup')
+                }}</a>
+                <details>
+                    <summary class="cursor-pointer text-error-red">
+                        {{ t('invoicing_tools.delete') }}
+                    </summary>
+                    <form
+                        class="grid gap-4 pt-4"
+                        @submit.prevent="closeAccount"
+                    >
+                        <p>{{ t('invoicing_tools.warning') }}</p>
+                        <label
+                            >{{ t('invoicing_tools.verify')
+                            }}<Input
+                                type="password"
+                                autocomplete="current-password"
+                                v-model="passwordToDelete"
+                                required
+                        /></label>
+                        <label
+                            ><input
+                                required
+                                type="checkbox"
+                                v-model="confirmed"
+                            />
+                            {{ t('invoicing_tools.sure') }}</label
+                        >
+                        <p role="alert" v-if="failure">{{ failure }}</p>
+                        <button
+                            type="submit"
+                            class="rounded-xl p-3 bg-red-800 text-white"
+                            :disabled="
+                                deleting || !confirmed || !passwordToDelete
+                            "
+                        >
+                            {{ t('invoicing_tools.delete') }}
+                        </button>
+                    </form>
+                </details>
             </section>
         </div>
     </AppLayout>

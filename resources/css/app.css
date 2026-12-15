@@ -7,27 +7,27 @@
 @source '../**/*.vue';
 
 @theme {
-    --color-primary: #0f172a;
-    --color-primary-container: #1e293b;
-    --color-surface-bg: #f8fafc;
-    --color-surface-container: #eef2f6;
-    --color-surface-container-low: #f3f6f9;
+    --color-primary: #006b60;
+    --color-primary-container: #00584e;
+    --color-surface-bg: #f7f8f6;
+    --color-surface-container: #e4f2ee;
+    --color-surface-container-low: #eff3f1;
     --color-surface-container-lowest: #ffffff;
-    --color-on-surface: #0f172a;
-    --color-on-surface-variant: #475569;
-    --color-outline-glass: #e2e8f0;
+    --color-on-surface: #192522;
+    --color-on-surface-variant: #50655f;
+    --color-outline-glass: #d9e3df;
     --color-error-red: #b91c1c;
     --color-success: #047857;
 
     --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
-    --font-heading: 'Hanken Grotesk', system-ui, sans-serif;
+    --font-heading: 'Inter', system-ui, sans-serif;
     --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
     * {
         box-sizing: border-box;
-        border-color: #e4e4e7;
+        border-color: var(--color-outline-glass);
     }
 
     body {
@@ -70,5 +70,131 @@
 
     &::-webkit-scrollbar {
         display: none;
+    }
+}
+
+html[data-theme='dark'] {
+    color-scheme: dark;
+    --color-surface-bg: #101918;
+    --color-surface-container: #203d37;
+    --color-surface-container-low: #192c29;
+    --color-surface-container-lowest: #172522;
+    --color-on-surface: #edf7f3;
+    --color-on-surface-variant: #b8cac5;
+    --color-outline-glass: #364e48;
+    --color-error-red: #fda4af;
+    --color-success: #6ee7b7;
+    --color-primary: #76dcc5;
+    --color-primary-container: #075c50;
+    & :is(.bg-white, .glass-panel, input, textarea, select) {
+        background-color: var(--color-surface-container-lowest);
+        color: var(--color-on-surface);
+    }
+    & :is(.bg-primary, .to-primary) {
+        --color-primary: #087265;
+    }
+    & :is(.bg-amber-50, .bg-red-50, .bg-emerald-50) {
+        color: #172522;
+    }
+}
+@media (prefers-color-scheme: dark) {
+    html[data-theme='system'] {
+        color-scheme: dark;
+        --color-surface-bg: #101918;
+        --color-surface-container: #203d37;
+        --color-surface-container-low: #192c29;
+        --color-surface-container-lowest: #172522;
+        --color-on-surface: #edf7f3;
+        --color-on-surface-variant: #b8cac5;
+        --color-outline-glass: #364e48;
+        --color-error-red: #fda4af;
+        --color-success: #6ee7b7;
+        --color-primary: #76dcc5;
+        --color-primary-container: #075c50;
+        & :is(.bg-white, .glass-panel, input, textarea, select) {
+            background-color: var(--color-surface-container-lowest);
+            color: var(--color-on-surface);
+        }
+        & :is(.bg-primary, .to-primary) {
+            --color-primary: #087265;
+        }
+        & :is(.bg-amber-50, .bg-red-50, .bg-emerald-50) {
+            color: #172522;
+        }
+    }
+}
+
+@layer base {
+    button:not(:disabled),
+    select,
+    summary {
+        cursor: pointer;
+    }
+    :focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 3px;
+    }
+    input:not([type='checkbox'], [type='radio'], [type='color'], [type='file']),
+    select,
+    textarea {
+        background: var(--color-surface-container-lowest);
+        color: var(--color-on-surface);
+        border: 1px solid var(--color-outline-glass);
+        border-radius: 8px;
+        min-width: 0;
+        padding: 8px 11px;
+        font-size: 14px;
+    }
+    table {
+        font-variant-numeric: tabular-nums;
+    }
+    th {
+        font-weight: 600;
+        color: var(--color-on-surface-variant);
+    }
+    tbody tr:hover {
+        background: var(--color-surface-container-low);
+    }
+}
+#main-content .text-xs {
+    font-size: 13px;
+    line-height: 1.45;
+}
+#main-content .font-mono.uppercase {
+    font-family: inherit;
+    text-transform: none;
+    font-size: 13px;
+    letter-spacing: normal;
+}
+#main-content h1 {
+    letter-spacing: -0.035em;
+    font-weight: 650;
+}
+#main-content h2 {
+    letter-spacing: -0.018em;
+}
+#main-content :is(a, button).rounded-xl {
+    border-radius: 8px;
+}
+#main-content input:focus,
+#main-content select:focus,
+textarea:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px
+        color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+@media (max-width: 767px) {
+    body :is(input, textarea, select):not([type='checkbox'], [type='radio']) {
+        font-size: 16px !important;
+        min-height: 44px;
+    }
+    button:not([role='switch']) {
+        min-height: 40px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    * {
+        transition-duration: 0s !important;
+        animation-duration: 0s !important;
     }
 }

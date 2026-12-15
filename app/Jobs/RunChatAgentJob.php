@@ -7,6 +7,7 @@ namespace App\Jobs;
 use App\Ai\AgentConversationContext;
 use App\Ai\AgentRunService;
 use App\Ai\Agents\ChatAgent;
+use App\Ai\ConversationRepository;
 use App\Models\AgentRun;
 use App\Models\AgentRunEvent;
 use App\Models\User;
@@ -22,6 +23,7 @@ use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Ai\Streaming\Events\ToolResult;
 use RuntimeException;
 use Thinkycz\LaravelCore\Support\Resolver;
+use Thinkycz\LaravelCore\Support\Typer;
 use Throwable;
 
 class RunChatAgentJob implements ShouldQueue
@@ -31,7 +33,7 @@ class RunChatAgentJob implements ShouldQueue
     /**
      * Create the job.
      */
-    public function __construct(private readonly string $runId) {}
+    public function __construct(private readonly string $runId, private readonly bool $readWorkspace = false) {}
 
     /**
      * Execute the job.
@@ -41,7 +43,7 @@ class RunChatAgentJob implements ShouldQueue
         AgentConversationContext $context,
     ): void {
         $run = $this->run();
-        if (!$run instanceof AgentRun || $run->getStatus() === AgentRun::STATUS_CANCELLED) {
+        if (!$run instanceof AgentRun || $run->getStatus() !== AgentRun::STATUS_QUEUED) {
             return;
         }
 
@@ -63,10 +65,11 @@ class RunChatAgentJob implements ShouldQueue
         $assistantContent = '';
 
         try {
-            // Use the boilerplate's standard continue() flow (the
-            // conversation already has the user message persisted by
-            // ConversationController before the run was started).
-            $agent = ChatAgent::make()->continue($run->getConversationId(), $user);
+            $agent = new ChatAgent(Resolver::resolve(ConversationRepository::class)->history(
+                $user,
+                $run->getConversationId(),
+                $run->getUserMessageId(),
+            ), $this->readWorkspace);
 
             foreach ($agent->stream($run->getPrompt()) as $event) {
                 if (!$event instanceof StreamEvent) {
@@ -130,16 +133,18 @@ class RunChatAgentJob implements ShouldQueue
                 return;
             }
 
+            \report($throwable);
+            $message = Typer::assertString(\__('The assistant could not respond. Please try again.', [], $user->getLocale()));
             $run->forceFill([
                 'status' => AgentRun::STATUS_FAILED,
                 'assistant_content' => $assistantContent,
-                'error' => $throwable->getMessage(),
+                'error' => $message,
                 'finished_at' => \now(),
             ])->save();
 
             $runs->recordEvent($run, AgentRunEvent::TYPE_RUN_FAILED, [
                 'status' => AgentRun::STATUS_FAILED,
-                'error' => $throwable->getMessage(),
+                'error' => $message,
             ]);
         }
     }
@@ -198,7 +203,7 @@ class RunChatAgentJob implements ShouldQueue
      */
     private function persistAssistantMessage(AgentRun $run, Collection $events, string $assistantContent, User $user): string
     {
-        $messageId = (string) Str::uuid();
+        $messageId = (string) Str::uuid7();
 
         ConversationMessage::query()->create([
             'id' => $messageId,

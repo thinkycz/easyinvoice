@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Web\Auth;
 
 use App\Http\Controllers\Web\Concerns\ThrottlesWebRequests;
 use App\Http\Controllers\Web\Concerns\ValidatesWebRequests;
+use App\Models\User;
 use Illuminate\Contracts\Auth\PasswordBroker;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +14,6 @@ use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
-use Thinkycz\LaravelCore\Models\BaseUser;
 use Thinkycz\LaravelCore\Support\Resolver;
 use Thinkycz\LaravelCore\Support\Thrower;
 use Thinkycz\LaravelCore\Support\Typer;
@@ -52,19 +52,20 @@ class ResetPasswordController
 
         $user = Typer::assertNullableInstance(Resolver::resolveEloquentUserProvider('users')->retrieveByCredentials([
             'email' => $validated->assertString('email'),
-        ]), BaseUser::class);
+        ]), User::class);
 
-        if ($user instanceof BaseUser === false) {
+        if ($user instanceof User === false) {
             Thrower::default()->message('email', Typer::assertString(\__(PasswordBroker::INVALID_USER)))->throw();
         }
 
         $broker = Resolver::resolvePasswordBroker('users');
 
-        if (!$broker->tokenExists($user, $validated->assertString('token'))) {
-            Thrower::default()->message('token', Typer::assertString(\__(PasswordBroker::INVALID_TOKEN)))->throw();
-        }
+        $user = DB::transaction(static function () use ($user, $validated, $broker): User {
+            $user = User::query()->whereKey($user->getKey())->where('email', $validated->assertString('email'))->lockForUpdate()->firstOrFail();
+            if (!$broker->tokenExists($user, $validated->assertString('token'))) {
+                Thrower::default()->message('token', Typer::assertString(\__(PasswordBroker::INVALID_TOKEN)))->throw();
+            }
 
-        DB::transaction(function () use ($user, $validated, $broker): void {
             $user->update([
                 'password' => $validated->assertString('password'),
             ]);
@@ -75,10 +76,13 @@ class ResetPasswordController
 
             $user->databaseTokens()->getQuery()->delete();
             $broker->deleteToken($user);
+
+            return $user;
         });
 
         Resolver::resolveDatabaseTokenGuard('users')->login($user);
 
+        $request->session()->regenerate();
         $clearThrottle();
 
         return Resolver::resolveRedirector()->to('/dashboard');

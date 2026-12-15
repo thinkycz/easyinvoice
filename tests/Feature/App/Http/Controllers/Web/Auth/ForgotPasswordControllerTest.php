@@ -18,15 +18,15 @@ use Thinkycz\LaravelCore\Support\Typer;
     $response->assertJsonPath('component', 'auth/ForgotPassword');
 });
 
-\test('unknown email returns validation error', function (): void {
+\test('unknown email receives the same response', function (): void {
     $response = $this->post('/forgot-password', [
         'email' => 'nobody@example.com',
     ]);
 
-    $response->assertStatus(422);
+    $response->assertOk();
 });
 
-\test('known email updates password and sends notification', function (): void {
+\test('known email receives a link without changing the password', function (): void {
     Notification::fake();
 
     $user = Typer::assertInstance(UserFactory::new()->createOne(), User::class);
@@ -38,16 +38,16 @@ use Thinkycz\LaravelCore\Support\Typer;
 
     $response->assertOk();
     $response->assertJsonPath('component', 'auth/ForgotPassword');
-    \assertInertiaFlash($response, 'success', \__('A new password has been sent to your email address.'));
+    \assertInertiaFlash($response, 'success', \__('If the account exists, we will send a password reset link.'));
 
     $user->refresh();
 
-    static::assertNotSame($originalHash, $user->getAuthPassword());
+    static::assertSame($originalHash, $user->getAuthPassword());
 
-    Notification::assertSentTo($user, PasswordNewPasswordSettedNotification::class);
+    Notification::assertSentTo($user, PasswordResetNotification::class);
 });
 
-\test('known email revokes existing database tokens', function (): void {
+\test('requesting a reset keeps existing database tokens', function (): void {
     $user = Typer::assertInstance(UserFactory::new()->createOne(), User::class);
 
     DatabaseToken::inject()
@@ -59,11 +59,11 @@ use Thinkycz\LaravelCore\Support\Typer;
         'email' => $user->getEmail(),
     ]);
 
-    $this->assertDatabaseCount('database_tokens', 0);
+    $this->assertDatabaseCount('database_tokens', 1);
 });
 
-\test('standard broker flow runs when send_raw_password is disabled', function (): void {
-    Config::set('auth.passwords.users.send_raw_password', false);
+\test('legacy password mode cannot replace the broker flow', function (): void {
+    Config::set('auth.passwords.users.send_raw_password', true);
 
     Notification::fake();
 
@@ -75,7 +75,7 @@ use Thinkycz\LaravelCore\Support\Typer;
     ], $this->inertiaHeaders());
 
     $response->assertOk();
-    \assertInertiaFlash($response, 'success', \__('A password reset link has been sent to your email address.'));
+    \assertInertiaFlash($response, 'success', \__('If the account exists, we will send a password reset link.'));
 
     $user->refresh();
 

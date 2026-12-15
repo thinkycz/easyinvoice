@@ -5,7 +5,7 @@ defineProps<{ class?: string }>();
 <template>
     <section
         :class="[
-            'rounded-2xl border border-outline-glass bg-surface-container-lowest p-5 shadow-sm',
+            'rounded-xl border border-outline-glass bg-surface-container-lowest p-4 sm:p-5',
             $props.class,
         ]"
     >

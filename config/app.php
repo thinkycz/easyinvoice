@@ -6,6 +6,13 @@ use Thinkycz\LaravelCore\Support\Env;
 use Thinkycz\LaravelCore\Support\Typer;
 
 $env = Env::inject();
+$key = $env->mustParseString('APP_KEY');
+if ($env->appEnvIs(['production', 'staging'])) {
+    $decoded = \str_starts_with($key, 'base64:') ? \base64_decode(\mb_substr($key, 7), true) : $key;
+    if ($decoded === false || \mb_strlen($decoded, '8bit') !== 32 || \hash('sha256', $decoded) === '4bc65816525418ce0b23e1e842252ec99e97d0778375a1af33e87c5cdba25272') {
+        throw new RuntimeException('Use a dedicated 32-byte APP_KEY. The development example key cannot be deployed.');
+    }
+}
 
 return [
     /*
@@ -117,7 +124,7 @@ return [
 
     'cipher' => 'AES-256-CBC',
 
-    'key' => $env->mustParseString('APP_KEY'),
+    'key' => $key,
 
     'previous_keys' => [
         ...\array_filter(
@@ -158,6 +165,6 @@ return [
     */
 
     'e2e' => [
-        'disable_throttle' => $env->parseNullableBool('E2E_DISABLE_THROTTLE') ?? false,
+        'disable_throttle' => $env->appEnvIs(['testing']) && $env->parseNullableBool('E2E_DISABLE_THROTTLE') === true,
     ],
 ];

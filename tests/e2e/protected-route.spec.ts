@@ -1,12 +1,16 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Protected routes', () => {
-    test('guest is redirected to login when accessing dashboard', async ({
+    test('a new guest reaches the invoice editor directly from login', async ({
         page,
     }) => {
-        await page.goto('/dashboard');
-
-        await expect(page).toHaveURL(/\/login/);
+        await page.goto('/login');
+        await page
+            .getByRole('link', { name: 'Continue without an account' })
+            .click();
+        await expect(page).toHaveURL(/\/invoices\/create/);
+        await expect(page.getByTestId('supplier')).toBeVisible();
+        await expect(page.getByTestId('customer')).toBeVisible();
     });
 
     test('guest is redirected to login when accessing settings', async ({

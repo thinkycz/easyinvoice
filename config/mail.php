@@ -13,7 +13,7 @@ $driver = $env->parseNullableString('MAIL_DRIVER') ?? $env->appEnvMap([
     'testing' => 'array',
     'development' => 'smtp',
     'staging' => 'smtp',
-    'production' => 'log',
+    'production' => 'smtp',
 ]);
 
 if ($driver === 'mailgun') {
@@ -125,7 +125,7 @@ return [
     */
 
     'markdown' => [
-        'theme' => 'default',
+        'theme' => 'easyinvoice',
 
         'paths' => [$app->resourcePath('views/vendor/mail')],
     ],

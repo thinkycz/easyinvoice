@@ -54,3 +54,11 @@ use Thinkycz\LaravelCore\Support\Typer;
 
     $response->assertRedirect('/login');
 });
+
+\test('verification requests remain throttled after successful dispatch', function (): void {
+    Notification::fake();
+    $user = UserFactory::new()->unverified()->createOne();
+    $this->be($user, 'users');
+    for ($i = 0; $i < 5; ++$i){$this->post('/verify-email', [], $this->inertiaHeaders())->assertOk(); }
+    $this->post('/verify-email', [], $this->inertiaHeaders())->assertStatus(429);
+});

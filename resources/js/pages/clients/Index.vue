@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { reactive } from 'vue';
+import { reactive, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppLayout from '@/layouts/AppLayout.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
@@ -16,6 +16,11 @@ const filters = reactive({
     search: props.filters.search ?? '',
     archived: props.filters.archived,
 });
+const filtered = computed(
+    () =>
+        !!props.filters.search ||
+        (props.filters.archived ?? 'active') !== 'active',
+);
 const search = () => router.get('/clients', filters, { preserveState: true });
 </script>
 <template>
@@ -30,13 +35,21 @@ const search = () => router.get('/clients', filters, { preserveState: true });
                     ></template
                 ></PageHeader
             >
-            <form class="flex gap-2" @submit.prevent="search">
+            <form
+                v-if="filtered || clients.data.length"
+                class="flex flex-wrap gap-2"
+                @submit.prevent="search"
+            >
                 <input
+                    type="search"
                     v-model="filters.search"
-                    class="h-10 flex-1 rounded-xl border border-outline-glass px-3 text-xs"
+                    class="h-10 min-w-44 flex-1 rounded-xl border border-outline-glass px-3 text-xs"
+                    :aria-label="t('common.search')"
                     :placeholder="t('common.search')"
                 /><select
                     v-model="filters.archived"
+                    @change="search"
+                    :aria-label="t('ui.filter_status')"
                     class="rounded-xl border border-outline-glass px-3 text-xs"
                 >
                     <option value="active">{{ t('clients.active') }}</option>
@@ -47,25 +60,37 @@ const search = () => router.get('/clients', filters, { preserveState: true });
                 ><button class="rounded-xl bg-primary px-4 text-xs text-white">
                     {{ t('common.search') }}
                 </button>
+                <Link
+                    v-if="filtered"
+                    href="/clients"
+                    class="self-center text-sm text-primary underline"
+                    >{{ t('ui.clear') }}</Link
+                >
             </form>
             <div
                 v-if="clients.data.length"
-                class="overflow-hidden rounded-2xl border border-outline-glass bg-white"
+                class="shrink-0 overflow-hidden rounded-xl border border-outline-glass bg-white"
             >
                 <Link
                     v-for="client in clients.data"
                     :key="client.id"
                     :href="`/clients/${client.id}`"
-                    class="flex justify-between border-b border-outline-glass p-4 text-sm last:border-0"
+                    class="flex items-center gap-3 [overflow-wrap:anywhere] hover:bg-surface-container-low justify-between border-b border-outline-glass p-4 text-sm last:border-0"
                     ><span
                         ><strong>{{ client.name }}</strong
-                        ><small class="ml-2 text-on-surface-variant">{{
-                            client.registration_number
-                        }}</small></span
+                        ><small
+                            v-if="client.registration_number"
+                            class="block mt-1 text-on-surface-variant"
+                            >{{ client.registration_number }}</small
+                        ></span
                     ><span>{{ client.city }}</span></Link
                 >
             </div>
-            <EmptyState v-else :title="t('clients.empty')" /><Pagination
+            <EmptyState
+                v-else
+                :title="t('clients.empty')"
+                :description="t(filtered ? 'ui.empty_hint' : 'ui.client_hint')"
+            /><Pagination
                 :current-page="clients.current_page"
                 :last-page="clients.last_page"
                 :previous="clients.prev_page_url"

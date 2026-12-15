@@ -59,6 +59,7 @@ function refundControllerFixture(): array
 
 \test('user records and reverses a company scoped completed refund', function (): void {
     Notification::fake();
+    $this->travelTo(\now()->setDate(2026, 8, 4)->setTime(22, 30));
     [$user, $company, $proforma, $payment] = \refundControllerFixture();
 
     $this->be($user, 'users')->post("/proformas/{$proforma->getKey()}/payments/{$payment->getKey()}/refunds", [
@@ -71,6 +72,7 @@ function refundControllerFixture(): array
     $detail->assertJsonPath('props.invoice.payment_summary.amount_paid', '100.00');
     $detail->assertJsonPath('props.invoice.payment_summary.amount_refunded', '25.50');
     $detail->assertJsonPath('props.invoice.payment_summary.net_paid', '74.50');
+    $this->get('/dashboard?month=2026-08', $this->inertiaHeaders())->assertJsonPath('props.history.5.received', 74.5);
     $detail->assertJsonPath('props.invoice.payments.0.refundable_amount', '74.50');
     $detail->assertJsonPath('props.invoice.payments.0.refunds.0.reason', 'Reduced scope');
     $detail->assertJsonPath('props.invoice.payments.0.refunds.0.corrections.0.cause', 'refund');
@@ -88,6 +90,7 @@ function refundControllerFixture(): array
         'reason' => 'Incorrect bank entry',
     ])->assertRedirect('/invoices/' . $proforma->getKey());
     \expect($refund->fresh()?->getReversalReason())->toBe('Incorrect bank entry');
+    $this->get('/dashboard?month=2026-08', $this->inertiaHeaders())->assertJsonPath('props.history.5.received', 100);
     $this->assertDatabaseCount('invoice_advance_tax_corrections', 2);
     $reversalCorrection = Typer::assertInstance(
         $refund->advanceTaxCorrections()->where('cause', 'refund_reversal')->sole(),
@@ -110,4 +113,35 @@ function refundControllerFixture(): array
     $this->be($user, 'users')->post("/proformas/{$otherProforma->getKey()}/payments/{$otherPayment->getKey()}/refunds", [
         'amount' => '1.00', 'refunded_on' => '2026-08-05', 'reason' => 'Crafted',
     ])->assertNotFound();
+});
+
+\test('settlement filters follow the net proforma balance across a full refund and reversal', function (): void {
+    Notification::fake();
+    [$user, , $proforma, $payment] = \refundControllerFixture();
+    $path = "/proformas/{$proforma->getKey()}/payments/{$payment->getKey()}/refunds";
+    $this->be($user, 'users')->post($path, [
+        'amount' => '100.00', 'refunded_on' => '2026-08-03', 'reason' => 'Full return',
+    ])->assertRedirect();
+
+    $this->get('/invoices?settlement=unpaid', $this->inertiaHeaders())
+        ->assertJsonPath('props.invoices.data.0.id', $proforma->getKey())
+        ->assertJsonPath('props.invoices.data.0.payment_summary.state', 'unpaid');
+    $this->get('/invoices?settlement=partial', $this->inertiaHeaders())->assertJsonCount(0, 'props.invoices.data');
+
+    $refund = InvoicePaymentRefund::query()->sole();
+    $this->post($path . '/' . $refund->getKey() . '/reverse', ['reason' => 'Bank rejected return'])->assertRedirect();
+    $this->get('/invoices?settlement=partial', $this->inertiaHeaders())
+        ->assertJsonPath('props.invoices.data.0.id', $proforma->getKey());
+});
+
+\test('a refund cannot predate the payment or be scheduled in the future', function (): void {
+    Notification::fake();
+    [$user, , $proforma, $payment] = \refundControllerFixture();
+    foreach (['2026-08-02', '2099-12-31'] as $date) {
+        $this->be($user, 'users')->post("/proformas/{$proforma->getKey()}/payments/{$payment->getKey()}/refunds", [
+            'amount' => '1.00', 'refunded_on' => $date, 'reason' => 'Invalid date',
+        ])->assertUnprocessable();
+    }
+    $this->assertDatabaseCount('invoice_payment_refunds', 0);
+    $this->assertDatabaseCount('invoice_advance_tax_corrections', 0);
 });

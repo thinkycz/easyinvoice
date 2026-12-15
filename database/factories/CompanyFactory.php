@@ -22,7 +22,7 @@ class CompanyFactory extends Factory
         return [
             'legal_name' => $this->faker->company(),
             'display_name' => null,
-            'registration_number' => $this->faker->numerify('########'),
+            'register_entry' => 'MS Praha, C 123', 'registration_number' => '27074358',
             'vat_number' => 'CZ' . $this->faker->numerify('########'),
             'is_vat_payer' => true,
             'street' => $this->faker->streetAddress(),

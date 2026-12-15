@@ -36,6 +36,21 @@ class Company extends BaseModel
     }
 
     /**
+     * PDF language is independent of the operator's interface locale.
+     */
+    public function getDocumentLanguage(): string {return $this->assertNullableString('document_language') ?? 'cs'; }
+
+    /**
+     * Bank identifier for international transfers to the Czech account.
+     */
+    public function getBic(): string|null {return $this->assertNullableString('bic'); }
+
+    /**
+     * Register, authority and file reference printed on new invoices.
+     */
+    public function getRegisterEntry(): string|null {return $this->assertNullableString('register_entry'); }
+
+    /**
      * Legal name getter.
      */
     public function getLegalName(): string

@@ -103,3 +103,16 @@ use Thinkycz\LaravelCore\Support\Typer;
     $user->refresh();
     static::assertSame($originalHash, $user->getAuthPassword());
 });
+
+\test('account deletion requires confirmation and current password and preserves other owners', function (): void {
+    $owner = UserFactory::new()->password('private-password')->createOne();
+    $other = UserFactory::new()->createOne();
+    $this->be($owner, 'users')->post('/invoicing/company', \guestCompanyPayload())->assertRedirect();
+    $this->post('/settings/delete', ['current_password' => 'private-password'])->assertUnprocessable();
+    $this->post('/settings/delete', ['confirmed' => true, 'current_password' => 'incorrect'])->assertUnprocessable();
+    $this->assertDatabaseCount('companies', 1);
+    $this->post('/settings/delete', ['confirmed' => true, 'current_password' => 'private-password'])->assertRedirect('/');
+    $this->assertDatabaseCount('companies', 0);
+    $this->assertDatabaseMissing('users', ['id' => $owner->getKey()]);
+    $this->assertDatabaseHas('users', ['id' => $other->getKey()]);
+});

@@ -8,15 +8,17 @@ use App\Enums\InvoiceDocumentTypeEnum;
 use App\Enums\InvoiceStatusEnum;
 use App\Enums\VatRateEnum;
 use App\Http\Controllers\Web\Concerns\ResolvesInvoicingScopeTrait;
+use App\Http\Controllers\Web\Concerns\ThrottlesWebRequests;
 use App\Http\Controllers\Web\Concerns\ValidatesWebRequests;
 use App\Http\Validation\InvoiceValidity;
 use App\Models\Client;
 use App\Models\Invoice;
 use App\Models\Project;
-use App\Models\User;
+use App\Services\CzechInvoiceRulesService;
 use App\Services\InvoicePdfService;
 use App\Services\InvoiceProformaService;
 use App\Services\InvoicingDataService;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -31,6 +33,7 @@ use Thinkycz\LaravelCore\Support\Typer;
 class InvoiceProformaController
 {
     use ResolvesInvoicingScopeTrait;
+    use ThrottlesWebRequests;
     use ValidatesWebRequests;
 
     /**
@@ -47,9 +50,10 @@ class InvoiceProformaController
     public function store(Request $request): RedirectResponse
     {
         $input = $this->proformaInput($request);
+        $this->hit(Limit::perMinute(40)->by('invoiceproforma:' . $request->ip()));
         $proforma = Resolver::resolve(InvoiceProformaService::class)->create(
             $this->activeCompany(),
-            User::mustAuth(),
+            $this->workspaceOwner(),
             $input['client'],
             $input['project'],
             $input['issue_date'],
@@ -128,7 +132,7 @@ class InvoiceProformaController
     {
         $proforma = $this->scopedProforma();
         Resolver::resolve(InvoiceProformaService::class)->assertConvertible($proforma, $this->activeCompany());
-        $today = Carbon::today();
+        $today = Carbon::today('Europe/Prague');
 
         return Inertia::render('invoices/ProformaConvert', [
             'proforma' => Resolver::resolve(InvoicingDataService::class)->invoice($proforma, true),
@@ -160,7 +164,7 @@ class InvoiceProformaController
         $final = Resolver::resolve(InvoiceProformaService::class)->convert(
             $this->scopedProforma(),
             $this->activeCompany(),
-            User::mustAuth(),
+            $this->workspaceOwner(),
             $issueDate,
             $validated->assertString('tax_date'),
             $dueDate,
@@ -176,7 +180,7 @@ class InvoiceProformaController
     protected function form(Invoice|null $proforma): InertiaResponse
     {
         $company = $this->activeCompany();
-        $today = Carbon::today();
+        $today = Carbon::today('Europe/Prague');
 
         return Inertia::render('invoices/Form', [
             'invoice' => $proforma === null ? null : Resolver::resolve(InvoicingDataService::class)->invoice($proforma, true),
@@ -234,7 +238,7 @@ class InvoiceProformaController
                 'quantity' => $parser->assertString('quantity'),
                 'unit' => $parser->assertString('unit'),
                 'unit_price_without_vat' => $parser->assertString('unit_price_without_vat'),
-                'vat_rate' => $company->isVatPayer() ? $parser->assertString('vat_rate') : VatRateEnum::ZERO->value,
+                'vat_rate' => (new CzechInvoiceRulesService())->rate($company->isVatPayer(), $issueDate, $company->isVatPayer() ? $parser->assertString('vat_rate') : VatRateEnum::ZERO->value, $request->string('tax_classification', $company->isVatPayer() ? 'domestic' : 'non_payer')->toString()),
             ];
         }
 
@@ -278,14 +282,14 @@ class InvoiceProformaController
     /**
      * Return active client options.
      *
-     * @return array<int, array{id:int,name:string,payment_due_days:int|null}>
+     * @return array<int, array{id:int,name:string,search:string,payment_due_days:int|null}>
      */
     protected function clientOptions(): array
     {
         return Client::query()->where('company_id', $this->activeCompany()->getKey())->whereNull('archived_at')->orderBy('name')->get()
             ->map(static fn(Client $client): array => [
                 'id' => $client->getKey(),
-                'name' => $client->getName(),
+                'name' => $client->getName(), 'search' => \implode(' ', [$client->getRegistrationNumber(), $client->getCity(), $client->getEmail()]),
                 'payment_due_days' => $client->getPaymentDueDays(),
             ])->values()->all();
     }

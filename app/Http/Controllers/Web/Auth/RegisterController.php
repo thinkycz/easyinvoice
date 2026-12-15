@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Web\Auth;
 use App\Http\Controllers\Web\Concerns\ThrottlesWebRequests;
 use App\Http\Controllers\Web\Concerns\ValidatesWebRequests;
 use App\Models\User;
+use App\Services\CompanyAccessService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,13 +50,19 @@ class RegisterController
         $clearThrottle = $this->hit($this->limit());
 
         $user = DB::transaction(static function () use ($validated): User {
-            return User::create([
+            $owner = Resolver::resolve(CompanyAccessService::class)->guest(true) ?? new User();
+            $owner->forceFill([
+                'guest_access_hash' => null, 'guest_recovery_hash' => null,
+                'guest_expires_at' => null,
                 'email' => $validated->assertString('email'),
                 'locale' => $validated->assertString('locale'),
                 'password' => $validated->assertString('password'),
-            ]);
+            ])->save();
+
+            return $owner;
         });
 
+        Resolver::resolveCookieJar()->expire(CompanyAccessService::GUEST_COOKIE);
         Resolver::resolveDatabaseTokenGuard('users')->login($user);
 
         $request->session()->regenerate();

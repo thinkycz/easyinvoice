@@ -32,10 +32,12 @@ use Thinkycz\LaravelCore\Support\Typer;
         'client_snapshot' => ['name' => 'Client s.r.o.', 'email' => 'client@example.test'],
     ]), Invoice::class);
 
-    $this->be($user, 'users')->post('/invoices/' . $invoice->getKey() . '/payments', [
-        'amount' => '210.25', 'paid_on' => '2026-09-05', 'variable_symbol' => '2609001',
-        'reference' => 'BANK-123', 'note' => 'First installment',
-    ])->assertRedirect('/invoices/' . $invoice->getKey());
+    foreach ([1, 2] as $attempt) {
+        $this->be($user, 'users')->post('/invoices/' . $invoice->getKey() . '/payments', [
+            'submission_id' => 'bb865fac-0111-4f2a-8230-123456789012', 'amount' => '210.25', 'paid_on' => '2026-09-05', 'variable_symbol' => '2609001',
+            'reference' => 'BANK-123', 'note' => 'First installment',
+        ])->assertRedirect('/invoices/' . $invoice->getKey());
+    }
     $this->be($user, 'users')->post('/invoices/' . $invoice->getKey() . '/payments', [
         'amount' => '10.00', 'paid_on' => '2026-09-06', 'variable_symbol' => '2609001',
     ])->assertRedirect('/invoices/' . $invoice->getKey());

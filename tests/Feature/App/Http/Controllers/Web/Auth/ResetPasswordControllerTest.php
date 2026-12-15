@@ -81,5 +81,6 @@ use Thinkycz\LaravelCore\Support\Typer;
 
     $user->refresh();
 
-    static::assertNotEmpty($broker::INVALID_TOKEN);
+    static::assertFalse($broker->tokenExists($user, $token));
+    $this->assertDatabaseCount('database_tokens', 1);
 });

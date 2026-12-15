@@ -50,6 +50,12 @@ use Thinkycz\LaravelCore\Support\Typer;
         'issued_at' => '2026-08-08 10:00:00',
     ]), Invoice::class);
 
+    $user->markEmailAsUnverified();
+    $this->be($user, 'users')->post('/invoices/' . $invoice->getKey() . '/emails', [
+        'recipient' => 'ucetni@example.test', 'subject' => 'Invoice', 'body' => 'Please review.',
+    ])->assertRedirect('/verify-email');
+    $this->assertDatabaseCount('invoice_email_deliveries', 0);
+    $user->markEmailAsVerified();
     $response = $this->be($user, 'users')->post('/invoices/' . $invoice->getKey() . '/emails', [
         'recipient' => 'ucetni@example.test',
         'subject' => 'Faktura 2608001 – Dodavatel s.r.o.',
@@ -203,6 +209,11 @@ use Thinkycz\LaravelCore\Support\Typer;
         'body' => '',
     ])->assertUnprocessable();
 
+    $detail = '/invoices/' . $invoice->getKey();
+    $this->from($detail)->post($detail . '/emails', [
+        'recipient' => 'not-an-email', 'subject' => 'Invoice', 'body' => 'Attached',
+    ], $this->inertiaHeaders())->assertStatus(303)->assertRedirect($detail)->assertSessionHasErrors('recipient');
+
     $this->assertDatabaseCount('invoice_email_deliveries', 0);
     Notification::assertNothingSent();
 });
@@ -325,11 +336,11 @@ use Thinkycz\LaravelCore\Support\Typer;
         'status' => InvoiceStatusEnum::ISSUED->value,
         'company_snapshot' => [
             'legal_name' => 'Dodavatel s.r.o.', 'street' => 'Ulice 1', 'postal_code' => '11000', 'city' => 'Praha',
-            'registration_number' => '12345678', 'vat_number' => 'CZ12345678', 'email' => 'info@example.test', 'is_vat_payer' => true,
+            'register_entry' => 'MS Praha, C 123', 'registration_number' => '27074358', 'vat_number' => 'CZ27074358', 'email' => 'info@example.test', 'is_vat_payer' => true,
         ],
         'client_snapshot' => [
             'name' => 'Klient s.r.o.', 'street' => 'Ulice 2', 'postal_code' => '60200', 'city' => 'Brno',
-            'registration_number' => '87654321', 'vat_number' => 'CZ87654321', 'email' => 'client@example.test',
+            'registration_number' => '00006947', 'vat_number' => 'CZ00006947', 'email' => 'client@example.test',
         ],
         'bank_snapshot' => ['account' => '123456789', 'bank_code' => '0100'],
         'issued_at' => '2026-08-08 10:00:00',
@@ -347,6 +358,7 @@ use Thinkycz\LaravelCore\Support\Typer;
 
     $mail = $notification->toMail(new AnonymousNotifiable());
     \expect($mail->subject)->toBe('Faktura 2608005')
+        ->and((string) $mail->render())->toContain('#074b44', 'Faktura 2608005', 'PDF')
         ->and($mail->from)->toBe(['hello@example.com', 'EasyInvoice'])
         ->and($mail->replyTo)->toBe([['reply@example.test', null]])
         ->and($mail->rawAttachments[0]['name'])->toBe('invoice-2608005.pdf')
@@ -364,7 +376,17 @@ use Thinkycz\LaravelCore\Support\Typer;
     \expect($delivery->fresh()?->getStatus())->toBe(InvoiceEmailStatusEnum::SENT)
         ->and($delivery->fresh()?->getSentAt())->not->toBeNull();
 
+    \expect($notification->shouldSend(null, 'mail'))->toBeFalse();
+    $notification->failed(new RuntimeException('stale failure'));
+    \expect($delivery->fresh()?->getStatus())->toBe(InvoiceEmailStatusEnum::SENT);
+
+    $delivery = InvoiceEmailDeliveryFactory::new()->createOne([
+        'company_id' => $company->getKey(), 'invoice_id' => $invoice->getKey(), 'sent_by_user_id' => $user->getKey(),
+    ]);
+    $notification = new InvoiceEmailNotification($delivery->getKey());
+    \expect($notification->shouldSend(null, 'mail'))->toBeTrue();
     $notification->failed(new RuntimeException('secret SMTP response'));
+    \expect($notification->shouldSend(null, 'mail'))->toBeFalse();
     $failed = Typer::assertInstance($delivery->fresh(), InvoiceEmailDelivery::class);
     \expect($failed->getStatus())->toBe(InvoiceEmailStatusEnum::FAILED)
         ->and($failed->getFailureSummary())->not->toContain('secret SMTP response')

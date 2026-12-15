@@ -13,9 +13,19 @@ use Illuminate\Http\Resources\JsonApi\JsonApiResource;
 use Illuminate\Support\Carbon;
 use Laravel\Ai\Models\Conversation;
 use Thinkycz\LaravelCore\Models\BaseUser;
+use Thinkycz\LaravelCore\Notifications\EmailVerificationNotification;
+use Thinkycz\LaravelCore\Notifications\PasswordResetNotification;
+use Thinkycz\LaravelCore\Services\EmailBrokerService;
+use Thinkycz\LaravelCore\Support\Config;
+use Thinkycz\LaravelCore\Support\Typer;
 
 class User extends BaseUser implements MustVerifyEmail
 {
+    /**
+     * @inheritDoc
+     */
+    protected $hidden = ['password', 'remember_token', 'guest_access_hash', 'guest_recovery_hash'];
+
     /**
      * Explicit mass-assignment allowlist.
      *
@@ -29,6 +39,34 @@ class User extends BaseUser implements MustVerifyEmail
      * @var list<string>
      */
     protected $fillable = ['email', 'password', 'locale'];
+
+    /**
+     * @inheritDoc
+     */
+    public function sendPasswordResetNotification(mixed $token): void
+    {
+        if ($this->isGuestOwner()) { return; }
+        $this->notify(PasswordResetNotification::inject(
+            $this->getTable(),
+            Typer::assertString($token),
+            $this->getEmail(),
+            \rtrim(Config::inject()->assertString('app.url'), '/') . '/reset-password',
+        )->locale($this->preferredLocale()));
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function sendEmailVerificationNotification(): void
+    {
+        if ($this->isGuestOwner()) { return; }
+        $this->notify(EmailVerificationNotification::inject(
+            $this->getTable(),
+            EmailBrokerService::inject()->store($this->getTable(), $this->getEmail()),
+            $this->getEmail(),
+            \rtrim(Config::inject()->assertString('app.url'), '/') . '/email/verify',
+        )->locale($this->preferredLocale()));
+    }
 
     /**
      * Get the user's AI conversations.
@@ -67,6 +105,30 @@ class User extends BaseUser implements MustVerifyEmail
     public function getActiveCompanyId(): int|null
     {
         return $this->assertNullableInt('active_company_id');
+    }
+
+    /**
+     * Expiration is stored as a database timestamp.
+     */
+    public function guestExpiry(): string|null
+    {
+        return $this->assertNullableString('guest_expires_at');
+    }
+
+    /**
+     * Anonymous workspace owners have no login credentials.
+     */
+    public function isGuestOwner(): bool
+    {
+        return $this->assertNullableString('email') === null;
+    }
+
+    /**
+     * Display an audit actor without exposing guest credentials.
+     */
+    public function auditLabel(): string
+    {
+        return $this->isGuestOwner() ? Typer::assertString(\__('Guest')) : $this->getEmail();
     }
 
     /**

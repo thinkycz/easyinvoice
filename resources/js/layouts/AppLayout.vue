@@ -1,19 +1,21 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
-    Activity,
-    Settings as SettingsIcon,
-    LogOut,
+    Search,
     Plus,
-    MessageSquare,
+    Menu,
+    LogOut,
+    Settings,
     Trash2,
+    MessagesSquare,
+    LayoutDashboard,
     FileText,
     Users,
-    FolderKanban,
-    Building2,
-    ReceiptText,
+    ChevronDown,
+    X,
+    Clock3,
 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Brand from '@/components/ui/Brand.vue';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
@@ -27,49 +29,41 @@ defineProps<{
     title: string;
 }>();
 
-const { auth, conversations, activeUrl } = useSharedProps();
+const { app, auth, conversations, activeUrl, activeCompany } = useSharedProps();
 const { t } = useI18n();
 const { pendingConversationId } = useActiveConversation();
-const mobileHistoryOpen = ref(false);
 
 useBoundLocale();
+const theme = ref(document.documentElement.dataset.theme ?? 'system');
+watch(theme, (value) => {
+    document.documentElement.dataset.theme = value;
+    localStorage.setItem('easyinvoice-theme', value);
+});
+function shortcuts(e: KeyboardEvent) {
+    if (document.querySelector('dialog[open]')) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        open('search');
+        return;
+    }
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+    if (e.code === 'KeyN') {
+        e.preventDefault();
+        router.get('/invoices/create');
+    }
+    if (e.code === 'KeyI' && activeCompany.value) {
+        e.preventDefault();
+        router.get('/invoices');
+    }
+}
+onMounted(() => document.addEventListener('keydown', shortcuts));
+onBeforeUnmount(() => document.removeEventListener('keydown', shortcuts));
 
 const activeConversationId = computed(() => {
-    // While a new conversation is streaming, use the pending ID so the sidebar
-    // item is highlighted immediately without needing a router navigation.
+    // Highlight a streaming conversation before the route changes.
     if (pendingConversationId.value) return pendingConversationId.value;
     const match = activeUrl.value.match(/^\/conversations\/([a-zA-Z0-9-]+)/);
     return match ? match[1] : null;
-});
-
-const currentTab = computed(() => {
-    if (activeUrl.value.startsWith('/settings')) {
-        return 'settings';
-    }
-    if (
-        activeUrl.value.startsWith('/assistant') ||
-        activeUrl.value.startsWith('/conversations')
-    )
-        return 'assistant';
-    if (activeUrl.value.startsWith('/advance-tax-documents'))
-        return 'advance-tax';
-    if (activeUrl.value.startsWith('/invoices')) return 'invoices';
-    if (activeUrl.value.startsWith('/clients')) return 'clients';
-    if (activeUrl.value.startsWith('/projects')) return 'projects';
-    if (activeUrl.value.startsWith('/invoicing/company')) return 'company';
-    return 'dashboard';
-});
-
-const userInitials = computed(() => {
-    const email = auth.value.user?.email ?? '';
-    if (!email) return '';
-    return email.substring(0, 2).toUpperCase();
-});
-
-const userLabel = computed(() => {
-    const user = auth.value.user;
-    if (!user) return t('fields.user');
-    return user.email.split('@')[0];
 });
 
 function logout(): void {
@@ -84,351 +78,509 @@ async function deleteConversation(id: string): Promise<void> {
     }
 }
 
-function closeMobileHistory(): void {
-    mobileHistoryOpen.value = false;
+const dialog = ref<HTMLDialogElement>(),
+    query = ref(''),
+    panel = ref('');
+const path = computed(() => activeUrl.value.split('?')[0]);
+const invoicing = computed(() =>
+    /^\/(invoices|proformas|credit-notes|recurring-invoices|reminders|catalog|advance-tax-documents)/.test(
+        path.value,
+    ),
+);
+const primary = computed(() => [
+    ['/dashboard', 'nav.dashboard'],
+    ...(activeCompany.value
+        ? [
+              ['/invoices', 'nav.invoices'],
+              ['/clients', 'nav.clients'],
+              ['/projects', 'nav.projects'],
+          ]
+        : [['/invoicing/company', 'nav.company']]),
+    ...(auth.value.user && app.value.assistant_enabled
+        ? [['/assistant', 'nav.assistant']]
+        : []),
+]);
+const create = computed(() => [
+    ['/invoices/create', 'invoices.new'],
+    ...(activeCompany.value
+        ? [
+              ['/proformas/create', 'proformas.new'],
+              ['/clients/create', 'clients.new'],
+              ['/projects/create', 'projects.new'],
+          ]
+        : []),
+]);
+const secondary = computed(() =>
+    activeCompany.value
+        ? [
+              ['/invoices?status=draft', 'ui.drafts'],
+              ['/catalog', 'workspace.catalog'],
+              ...(auth.value.user
+                  ? [
+                        ['/recurring-invoices', 'workspace.schedules'],
+                        ['/reminders', 'workspace.reminder'],
+                    ]
+                  : []),
+              ['/advance-tax-documents', 'nav.advance_tax'],
+          ]
+        : [],
+);
+const links = computed(() => [
+    ...create.value,
+    ...primary.value,
+    ...secondary.value,
+    ...(activeCompany.value
+        ? [
+              ['/invoicing/company', 'nav.company'],
+              ['/invoicing/appearance', 'workspace.appearance'],
+          ]
+        : []),
+    ...(auth.value.user
+        ? [['/settings', 'nav.settings']]
+        : [
+              ['/guest/workspace', 'guest.title'],
+              ['/login', 'auth.login.title'],
+              ['/register', 'auth.register.title'],
+          ]),
+]);
+const results = computed(() =>
+    (panel.value === 'new' ? create.value : links.value).filter(([, key]) =>
+        t(key)
+            .toLocaleLowerCase()
+            .includes(query.value.trim().toLocaleLowerCase()),
+    ),
+);
+function open(name: string) {
+    panel.value = name;
+    query.value = '';
+    dialog.value?.showModal();
+    requestAnimationFrame(() => dialog.value?.querySelector('input')?.focus());
+}
+function selectResult() {
+    const href =
+        results.value[0]?.[0] ??
+        (query.value.trim() && activeCompany.value
+            ? '/dashboard?search=' + encodeURIComponent(query.value)
+            : '');
+    if (href) {
+        close();
+        router.get(href);
+    }
+}
+function close() {
+    dialog.value?.close();
+}
+watch(activeUrl, close);
+function active(href: string) {
+    return href === '/invoices'
+        ? invoicing.value
+        : path.value.startsWith(href) ||
+              (href === '/assistant' && !!activeConversationId.value);
 }
 </script>
-
 <template>
-    <Head :title="title" />
-
-    <a
-        href="#main-content"
-        class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-primary focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white"
-    >
-        {{ t('nav.skip_to_main') }}
-    </a>
-
-    <div
-        class="flex h-screen flex-col overflow-hidden bg-surface-bg font-sans antialiased md:flex-row"
-    >
-        <!-- Desktop Persistent Sidebar -->
-        <aside
-            class="sticky top-0 z-20 hidden h-screen w-64 flex-col border-r border-outline-glass bg-surface-container px-4 py-6 text-left md:flex"
-        >
-            <!-- Brand App Header -->
-            <div
-                class="mb-8 flex cursor-default items-center gap-3 px-2 transition-all select-none"
-            >
-                <Brand href="/dashboard" />
-            </div>
-
-            <!-- Nav Links -->
-            <nav class="flex-1 space-y-1.5 overflow-y-auto">
-                <Link
-                    href="/dashboard"
-                    :class="[
-                        'flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all',
-                        currentTab === 'dashboard'
-                            ? 'border-r-2 border-primary bg-surface-container-low font-bold text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]'
-                            : 'text-on-surface-variant hover:bg-surface-container-low',
-                    ]"
-                >
-                    <Activity :size="16" />
-                    {{ t('nav.dashboard') }}
-                </Link>
-
-                <Link
-                    href="/invoices"
-                    :class="[
-                        'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all',
-                        currentTab === 'invoices'
-                            ? 'bg-surface-container-low font-bold text-primary'
-                            : 'text-on-surface-variant hover:bg-surface-container-low',
-                    ]"
-                    ><FileText :size="16" />{{ t('nav.invoices') }}</Link
-                >
-                <Link
-                    href="/clients"
-                    :class="[
-                        'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all',
-                        currentTab === 'clients'
-                            ? 'bg-surface-container-low font-bold text-primary'
-                            : 'text-on-surface-variant hover:bg-surface-container-low',
-                    ]"
-                    ><Users :size="16" />{{ t('nav.clients') }}</Link
-                >
-                <Link
-                    href="/advance-tax-documents"
-                    :class="[
-                        'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all',
-                        currentTab === 'advance-tax'
-                            ? 'bg-surface-container-low font-bold text-primary'
-                            : 'text-on-surface-variant hover:bg-surface-container-low',
-                    ]"
-                    ><ReceiptText :size="16" />{{ t('nav.advance_tax') }}</Link
-                >
-                <Link
-                    href="/projects"
-                    :class="[
-                        'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all',
-                        currentTab === 'projects'
-                            ? 'bg-surface-container-low font-bold text-primary'
-                            : 'text-on-surface-variant hover:bg-surface-container-low',
-                    ]"
-                    ><FolderKanban :size="16" />{{ t('nav.projects') }}</Link
-                >
-                <Link
-                    href="/invoicing/company"
-                    :class="[
-                        'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all',
-                        currentTab === 'company'
-                            ? 'bg-surface-container-low font-bold text-primary'
-                            : 'text-on-surface-variant hover:bg-surface-container-low',
-                    ]"
-                    ><Building2 :size="16" />{{ t('nav.company') }}</Link
-                >
-
-                <Link
-                    href="/assistant"
-                    :class="[
-                        'flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all',
-                        currentTab === 'assistant'
-                            ? 'bg-surface-container-low font-bold text-primary'
-                            : 'text-on-surface-variant hover:bg-surface-container-low',
-                    ]"
-                    :title="t('nav.new_chat')"
-                >
-                    <Plus :size="16" />
-                    {{ t('nav.assistant') }}
-                </Link>
-
-                <!-- Conversations History -->
-                <div
-                    v-if="conversations.length > 0"
-                    class="mt-6 pt-4 border-t border-outline-glass"
-                >
-                    <p
-                        class="px-3 mb-2 text-[10px] font-bold tracking-wider text-on-surface-variant uppercase opacity-75"
-                    >
-                        {{ t('nav.history') }}
-                    </p>
-                    <TransitionGroup name="list" tag="div" class="space-y-1">
-                        <div
-                            v-for="chat in conversations"
-                            :key="chat.id"
-                            class="group relative flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-all hover:bg-surface-container-low"
-                            :class="[
-                                activeConversationId === chat.id
-                                    ? 'bg-surface-container-low font-bold text-primary border-r-2 border-primary'
-                                    : 'text-on-surface-variant',
-                            ]"
-                        >
-                            <Link
-                                :href="`/conversations/${chat.id}`"
-                                class="flex flex-1 items-center gap-3 truncate pr-6 text-left"
-                            >
-                                <MessageSquare :size="14" class="shrink-0" />
-                                <span class="truncate">{{ chat.title }}</span>
-                            </Link>
-                            <button
-                                @click.stop="deleteConversation(chat.id)"
-                                class="absolute right-2 hidden cursor-pointer rounded-lg p-1 text-on-surface-variant hover:bg-error-red/10 hover:text-error-red group-hover:block"
-                                :title="t('nav.delete_chat')"
-                            >
-                                <Trash2 :size="12" />
-                            </button>
-                        </div>
-                    </TransitionGroup>
-                </div>
-            </nav>
-
-            <!-- Footer: User Identity + Quick Actions -->
-            <div
-                class="flex items-center justify-between gap-2 border-t border-outline-glass pt-4 px-2"
-            >
-                <div class="flex min-w-0 flex-1 items-center gap-3">
-                    <div
-                        aria-hidden="true"
-                        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-outline-glass bg-surface-container-low font-heading text-xs font-bold text-primary"
-                    >
-                        {{ userInitials }}
-                    </div>
-                    <div class="min-w-0 overflow-hidden">
-                        <p
-                            class="truncate text-xs font-semibold text-on-surface"
-                        >
-                            {{ userLabel }}
-                        </p>
-                        <p
-                            class="truncate text-[9px] text-on-surface-variant opacity-85 font-medium"
-                        >
-                            {{ auth.user ? auth.user.email : '' }}
-                        </p>
-                    </div>
-                </div>
-
-                <div class="flex shrink-0 items-center gap-1">
+    <div class="shell">
+        <Head :title="title" />
+        <a href="#main-content" class="sr-only focus:not-sr-only">{{
+            t('nav.skip_to_main')
+        }}</a>
+        <header class="mast">
+            <div class="rail">
+                <Brand href="/" />
+                <button class="create hidden md:flex" @click="open('new')">
+                    <Plus :size="17" />{{ t('ui.new') }}
+                    <ChevronDown :size="14" />
+                </button>
+                <nav class="hidden lg:flex gap-1">
                     <Link
-                        href="/settings"
-                        :class="[
-                            'cursor-pointer rounded-lg p-1.5 transition-all',
-                            currentTab === 'settings'
-                                ? 'bg-surface-container-low text-primary'
-                                : 'text-on-surface-variant hover:bg-surface-container-low hover:text-primary',
-                        ]"
-                        :title="t('nav.settings')"
-                        :aria-label="t('nav.settings')"
+                        v-for="[href, key] in primary"
+                        :key="href"
+                        :href="href"
+                        :class="{ active: active(href) }"
+                        >{{ t(key) }}</Link
                     >
-                        <SettingsIcon :size="14" />
-                    </Link>
+                </nav>
+                <div class="ml-auto flex items-center gap-1">
                     <button
-                        @click="logout"
-                        class="cursor-pointer rounded-lg p-1.5 text-on-surface-variant transition-all hover:bg-error-red/10 hover:text-error-red"
-                        :title="t('nav.logout')"
-                        :aria-label="t('nav.logout')"
+                        @click="open('search')"
+                        :aria-label="t('common.search')"
                     >
-                        <LogOut :size="14" />
+                        <Search :size="18" /><kbd
+                            class="hidden xl:block text-xs opacity-70"
+                            >⌘ K</kbd
+                        >
+                    </button>
+                    <template v-if="auth.user">
+                        <button
+                            v-if="app.assistant_enabled"
+                            @click="open('history')"
+                            :aria-label="t('nav.history')"
+                        >
+                            <MessagesSquare :size="18" />
+                        </button>
+                        <Link href="/settings" :aria-label="t('nav.settings')"
+                            ><Settings :size="18"
+                        /></Link>
+                        <button
+                            class="hidden md:flex"
+                            @click="logout"
+                            :aria-label="t('nav.logout')"
+                        >
+                            <LogOut :size="17" />
+                        </button>
+                    </template>
+                    <template v-else
+                        ><Link href="/login" class="hidden sm:flex">{{
+                            t('auth.login.title')
+                        }}</Link
+                        ><Link href="/register" class="signup">{{
+                            t('auth.register.title')
+                        }}</Link></template
+                    >
+                    <button @click="open('more')" :aria-label="t('ui.more')">
+                        <Menu :size="20" />
                     </button>
                 </div>
-            </div>
-        </aside>
-
-        <!-- Mobile Top Navigation Header -->
-        <header
-            class="glass-panel sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-outline-glass px-4 shadow-sm md:hidden"
-        >
-            <div class="flex items-center gap-2">
-                <Brand href="/dashboard" />
-            </div>
-
-            <div class="flex items-center gap-1.5">
-                <Link
-                    href="/assistant"
-                    class="rounded-lg p-2 text-on-surface-variant transition-all"
-                    :title="t('nav.new_chat')"
-                    :aria-label="t('nav.new_chat')"
-                    @click="closeMobileHistory"
-                >
-                    <Plus :size="16" />
-                </Link>
-                <button
-                    type="button"
-                    class="rounded-lg p-2 text-on-surface-variant transition-all"
-                    :class="
-                        mobileHistoryOpen
-                            ? 'bg-surface-container-low text-primary'
-                            : ''
-                    "
-                    :title="t('nav.history')"
-                    :aria-label="t('nav.history')"
-                    :aria-expanded="mobileHistoryOpen"
-                    @click="mobileHistoryOpen = !mobileHistoryOpen"
-                >
-                    <MessageSquare :size="16" />
-                </button>
-                <Link
-                    href="/assistant"
-                    :class="[
-                        'rounded-lg p-2 transition-all',
-                        currentTab === 'assistant'
-                            ? 'font-bold text-primary bg-surface-container-low'
-                            : 'text-on-surface-variant',
-                    ]"
-                    @click="closeMobileHistory"
-                >
-                    <Activity :size="16" />
-                </Link>
-                <Link
-                    href="/settings"
-                    :class="[
-                        'rounded-lg p-2 transition-all',
-                        currentTab === 'settings'
-                            ? 'font-bold text-primary bg-surface-container-low'
-                            : 'text-on-surface-variant',
-                    ]"
-                    @click="closeMobileHistory"
-                >
-                    <SettingsIcon :size="16" />
-                </Link>
-                <button
-                    @click="logout"
-                    class="rounded-lg p-2 text-on-surface-variant transition-all hover:text-error-red"
-                >
-                    <LogOut :size="16" />
-                </button>
             </div>
         </header>
-
         <div
-            v-if="mobileHistoryOpen"
-            class="glass-panel z-20 max-h-64 overflow-y-auto border-b border-outline-glass px-4 py-3 md:hidden"
+            v-if="
+                !auth.user ||
+                (activeCompany && invoicing && path !== '/invoices/create')
+            "
+            class="border-b bg-surface-container-lowest"
+            :class="{ 'hidden lg:block': auth.user }"
         >
-            <p
-                class="mb-2 text-[10px] font-bold tracking-wider text-on-surface-variant uppercase opacity-75"
-            >
-                {{ t('nav.history') }}
-            </p>
-            <div v-if="conversations.length > 0" class="space-y-1">
-                <div
-                    v-for="chat in conversations"
-                    :key="chat.id"
-                    class="relative flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold"
-                    :class="[
-                        activeConversationId === chat.id
-                            ? 'bg-surface-container-low font-bold text-primary'
-                            : 'text-on-surface-variant',
-                    ]"
+            <div class="rail sub">
+                <Link
+                    v-if="!auth.user"
+                    href="/guest/workspace"
+                    class="flex items-center gap-2 text-primary font-semibold"
+                    ><Clock3 :size="15" />{{ t('guest.title') }}</Link
+                >
+                <span
+                    v-if="
+                        !auth.user &&
+                        !(
+                            activeCompany &&
+                            invoicing &&
+                            path !== '/invoices/create'
+                        )
+                    "
+                    class="hidden sm:block text-on-surface-variant"
+                    >{{ t('guest.access') }}</span
+                >
+                <template
+                    v-if="
+                        activeCompany &&
+                        invoicing &&
+                        path !== '/invoices/create'
+                    "
                 >
                     <Link
-                        :href="`/conversations/${chat.id}`"
-                        class="flex flex-1 items-center gap-3 truncate pr-8 text-left"
-                        @click="closeMobileHistory"
+                        v-for="[href, key] in secondary"
+                        class="hidden lg:block"
+                        :key="href"
+                        :href="href"
+                        :class="{
+                            'text-primary font-bold': activeUrl === href,
+                        }"
+                        >{{ t(key) }}</Link
                     >
-                        <MessageSquare :size="14" class="shrink-0" />
-                        <span class="truncate">{{ chat.title }}</span>
-                    </Link>
-                    <button
-                        type="button"
-                        @click.stop="deleteConversation(chat.id)"
-                        class="absolute right-2 cursor-pointer rounded-lg p-1 text-on-surface-variant hover:bg-error-red/10 hover:text-error-red"
-                        :title="t('nav.delete_chat')"
+                    <Link
+                        href="/invoicing/numbering"
+                        class="hidden lg:block ml-auto"
+                        >{{ t('invoicing_tools.title') }}</Link
                     >
-                        <Trash2 :size="12" />
+                </template>
+                <Link
+                    v-if="!auth.user"
+                    :class="{
+                        'lg:hidden':
+                            activeCompany &&
+                            invoicing &&
+                            path !== '/invoices/create',
+                    }"
+                    href="/guest/workspace"
+                    class="ml-auto text-primary"
+                    >{{ t('workspace.manage') }} →</Link
+                >
+            </div>
+        </div>
+        <main id="main-content"><FlashAlerts /><ConfirmDialog /><slot /></main>
+        <nav class="bottom lg:hidden">
+            <Link
+                href="/dashboard"
+                :aria-current="active('/dashboard') ? 'page' : undefined"
+                ><LayoutDashboard />{{ t('nav.dashboard') }}</Link
+            >
+            <Link
+                :aria-current="
+                    active(activeCompany ? '/invoices' : '/invoicing/company')
+                        ? 'page'
+                        : undefined
+                "
+                :href="activeCompany ? '/invoices' : '/invoicing/company'"
+                ><FileText />{{
+                    activeCompany ? t('nav.invoices') : t('nav.company')
+                }}</Link
+            >
+            <button @click="open('new')">
+                <Plus class="bg-primary text-white rounded-lg" />{{
+                    t('ui.new')
+                }}
+            </button>
+            <Link
+                v-if="activeCompany"
+                href="/clients"
+                :aria-current="active('/clients') ? 'page' : undefined"
+                ><Users />{{ t('nav.clients') }}</Link
+            ><Link v-else-if="!auth.user" href="/login"
+                ><Users />{{ t('auth.login.title') }}</Link
+            ><Link v-else href="/settings"
+                ><Settings />{{ t('nav.settings') }}</Link
+            >
+            <button @click="open('more')"><Menu />{{ t('ui.more') }}</button>
+        </nav>
+        <dialog
+            ref="dialog"
+            aria-labelledby="menu-title"
+            @close="panel = ''"
+            class="palette"
+            @click.self="close"
+        >
+            <div v-if="panel" class="p-5">
+                <div class="flex items-center justify-between mb-3">
+                    <strong id="menu-title">{{
+                        t(panel === 'history' ? 'nav.history' : 'ui.' + panel)
+                    }}</strong><button
+                        :aria-label="t('ui.close')"
+                        @click="close"
+                    >
+                        <X :size="19" />
                     </button>
                 </div>
-            </div>
-            <p v-else class="px-3 py-2 text-xs text-on-surface-variant">
-                {{ t('nav.no_chats') }}
-            </p>
-        </div>
-
-        <!-- Main Workspace -->
-        <main
-            id="main-content"
-            class="flex h-screen flex-1 flex-col overflow-hidden"
-        >
-            <div
-                class="relative flex flex-1 flex-col overflow-hidden p-4 md:p-8"
-            >
-                <!-- Ambient Decorator -->
-                <div
-                    class="pointer-events-none absolute top-1/2 left-1/2 h-[70vw] w-[70vw] -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/5 blur-[100px]"
-                ></div>
-
-                <div
-                    class="z-10 flex flex-1 flex-col overflow-hidden max-w-4xl w-full mx-auto"
-                >
-                    <FlashAlerts />
-                    <ConfirmDialog />
-
-                    <div class="flex flex-1 flex-col overflow-hidden">
-                        <slot />
+                <template v-if="panel === 'history'">
+                    <Link href="/assistant" @click="close">{{
+                        t('nav.new_chat')
+                    }}</Link>
+                    <p v-if="!conversations.length">{{ t('nav.no_chats') }}</p>
+                    <div
+                        v-for="chat in conversations"
+                        :key="chat.id"
+                        class="flex items-center"
+                    >
+                        <Link
+                            :href="'/conversations/' + chat.id"
+                            class="flex-1 truncate"
+                            :class="{
+                                'font-bold': activeConversationId === chat.id,
+                            }"
+                            @click="close"
+                            >{{ chat.title }}</Link><button
+                            :aria-label="t('nav.delete_chat')"
+                            @click="
+                                close();
+                                deleteConversation(chat.id);
+                            "
+                        >
+                            <Trash2 :size="16" />
+                        </button>
                     </div>
-                </div>
+                </template>
+                <template v-else>
+                    <input
+                        v-if="panel === 'search'"
+                        v-model="query"
+                        class="w-full mb-3"
+                        :placeholder="t('ui.search')"
+                        :aria-label="t('ui.search')"
+                        @keydown.enter.prevent="selectResult"
+                    />
+                    <Link
+                        v-for="[href, key] in results"
+                        :key="href"
+                        :href="href"
+                        @click="close"
+                        >{{ t(key) }}</Link
+                    >
+                    <Link
+                        v-if="query && activeCompany"
+                        :href="'/dashboard?search=' + encodeURIComponent(query)"
+                        @click="close"
+                        >{{ t('common.search') }} · {{ query }}</Link
+                    >
+                    <template v-if="panel === 'more'">
+                        <Link
+                            v-if="activeCompany"
+                            href="/invoicing/numbering"
+                            >{{ t('invoicing_tools.title') }}</Link
+                        >
+                        <label class="flex justify-between items-center py-2"
+                            >{{ t('workspace.theme')
+                            }}<select v-model="theme">
+                                <option
+                                    v-for="value in ['light', 'dark', 'system']"
+                                    :key="value"
+                                    :value="value"
+                                >
+                                    {{ t('workspace.' + value) }}
+                                </option>
+                            </select></label
+                        >
+                        <button v-if="auth.user" @click="logout">
+                            {{ t('nav.logout') }}
+                        </button>
+                    </template></template
+                >
             </div>
-        </main>
+        </dialog>
     </div>
 </template>
-
 <style scoped>
-.list-enter-active,
-.list-leave-active {
-    transition: all 0.2s ease-in-out;
+.shell {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
 }
-.list-enter-from,
-.list-leave-to {
-    opacity: 0;
-    transform: scale(0.95) translateX(-10px);
+.mast {
+    background: #064c44;
+    color: white;
+}
+.rail,
+main {
+    margin: auto;
+    width: min(100%, 1344px);
+    padding-inline: clamp(14px, 3vw, 42px);
+}
+.rail {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    min-height: 62px;
+    font-size: 14px;
+    font-weight: 500;
+}
+.mast :is(button, nav a, .signup, .ml-auto a) {
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 38px;
+    border-radius: 8px;
+    padding: 8px 11px;
+}
+.mast button:not(.hidden),
+.signup,
+.mast nav a,
+.mast a[aria-label] {
+    display: flex;
+}
+.mast :is(a, button):hover,
+.active,
+.signup {
+    background: #ffffff20;
+}
+.mast .create {
+    background: #baf3d9;
+    color: #06463d;
+    font-weight: 650;
+}
+.sub {
+    font-size: 13px;
+    min-height: 40px;
+    white-space: nowrap;
+    overflow: auto;
+}
+.sub a:hover,
+.palette a:hover {
+    color: var(--color-primary);
+    text-decoration: underline;
+}
+main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding-top: 22px;
+    overflow: hidden;
+}
+main > :deep(div:last-child) {
+    min-height: 0;
+}
+.palette {
+    margin: auto;
+    background: var(--color-surface-container-lowest);
+    color: var(--color-on-surface);
+    border-radius: 16px;
+    width: min(92vw, 460px);
+    max-height: 80dvh;
+    font-size: 14px;
+}
+.palette::backdrop {
+    background: #071d1a66;
+}
+.palette a,
+.palette button {
+    display: block;
+    padding: 10px;
+    border-radius: 7px;
+}
+.palette a:hover,
+.palette button:hover {
+    background: var(--color-surface-container-low);
+}
+@media (max-width: 1023px) {
+    .bottom {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        background: var(--color-surface-container-lowest);
+        border-top: 1px solid var(--color-outline-glass);
+        padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
+        font-size: 11px;
+    }
+    .bottom > * {
+        display: grid;
+        justify-items: center;
+        align-content: start;
+        text-align: center;
+        gap: 3px;
+    }
+    .bottom [aria-current] {
+        color: var(--color-primary);
+        font-weight: 650;
+    }
+    .bottom svg {
+        width: 20px;
+        height: 20px;
+    }
+    .bottom .bg-primary {
+        transform: scale(1.25);
+    }
+    .rail {
+        gap: 12px;
+        min-height: 52px;
+    }
+    .sub {
+        min-height: 35px;
+    }
+    .mast .ml-auto :is(button, a) {
+        padding: 6px;
+        font-size: 12px;
+    }
+    main {
+        padding-top: 12px;
+    }
+}
+@media (max-width: 399px) {
+    .mast .rail {
+        gap: 3px;
+        padding-inline: 8px;
+    }
+    .mast .rail > a {
+        font-size: 15px;
+    }
+    .mast .ml-auto {
+        gap: 0;
+    }
 }
 </style>

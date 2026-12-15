@@ -17,7 +17,7 @@ use Thinkycz\LaravelCore\Support\Typer;
     $user->forceFill(['active_company_id' => $company->getKey()])->save();
 
     $this->be($user, 'users')->post('/clients', [
-        'name' => 'Acme s.r.o.', 'registration_number' => '12345678', 'vat_number' => null, 'street' => 'Main 1', 'city' => 'Praha',
+        'name' => 'Acme s.r.o.', 'registration_number' => '27074358', 'vat_number' => null, 'street' => 'Main 1', 'city' => 'Praha',
         'postal_code' => '11000', 'email' => null, 'phone' => null, 'payment_due_days' => null, 'notes' => null,
     ])->assertRedirect();
     $this->assertDatabaseHas('clients', ['company_id' => $company->getKey(), 'name' => 'Acme s.r.o.']);

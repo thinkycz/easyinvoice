@@ -41,3 +41,12 @@ use App\Services\AdvanceTaxDocumentCalculatorService;
         'vat_rate' => '0', 'base_amount' => '100.00', 'vat_amount' => '0.00', 'gross_amount' => '100.00',
     ]);
 });
+
+\test('large advances retain exact cents when the ratio numerator exceeds native integer range', function (): void {
+    $result = (new AdvanceTaxDocumentCalculatorService())->calculate([
+        ['vat_rate' => '21', 'gross_amount' => '50000000.00'],
+        ['vat_rate' => '12', 'gross_amount' => '50000000.00'],
+    ], '99999999.99');
+
+    \expect(\array_column($result['lines'], 'gross_amount'))->toBe(['50000000.00', '49999999.99']);
+});

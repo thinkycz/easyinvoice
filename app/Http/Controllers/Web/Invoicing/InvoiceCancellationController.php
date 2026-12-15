@@ -7,7 +7,6 @@ namespace App\Http\Controllers\Web\Invoicing;
 use App\Http\Controllers\Web\Concerns\ResolvesInvoicingScopeTrait;
 use App\Http\Controllers\Web\Concerns\ValidatesWebRequests;
 use App\Http\Validation\InvoiceValidity;
-use App\Models\User;
 use App\Services\InvoiceCancellationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,7 +30,7 @@ class InvoiceCancellationController
         Resolver::resolve(InvoiceCancellationService::class)->cancel(
             $invoice,
             $this->activeCompany(),
-            User::mustAuth(),
+            $this->workspaceOwner(),
             $validated->assertString('reason'),
         );
         Inertia::flash('success', \__('Invoice cancelled.'));

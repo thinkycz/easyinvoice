@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\Password\PasswordForgotController;
 use Database\Factories\UserFactory;
+use Illuminate\Support\Facades\Config as TestConfig;
 use Illuminate\Support\Facades\Notification;
 use Thinkycz\LaravelCore\Notifications\PasswordNewPasswordSettedNotification;
 use Thinkycz\LaravelCore\Notifications\PasswordResetNotification;
@@ -27,7 +28,7 @@ use Thinkycz\LaravelCore\Support\Resolver;
     Notification::fake();
 
     Config::inject()->assign('auth.defaults.passwords', 'users');
-    Config::inject()->assign('auth.passwords.users.send_raw_password', false);
+    TestConfig::set('auth.passwords.users.send_raw_password', false);
 
     $user = UserFactory::new()->createOne([
         'email' => 'forgot@example.com',
@@ -43,11 +44,11 @@ use Thinkycz\LaravelCore\Support\Resolver;
     Notification::assertSentTo($user, PasswordResetNotification::class);
 });
 
-\test('user can request password reset link send raw password flow', function (): void {
+\test('reset request never sends a raw password', function (): void {
     Notification::fake();
 
     Config::inject()->assign('auth.defaults.passwords', 'users');
-    Config::inject()->assign('auth.passwords.users.send_raw_password', true);
+    TestConfig::set('auth.passwords.users.send_raw_password', true);
 
     $user = UserFactory::new()->createOne([
         'email' => 'forgot@example.com',
@@ -60,16 +61,16 @@ use Thinkycz\LaravelCore\Support\Resolver;
 
     $response->assertNoContent();
 
-    Notification::assertSentTo($user, PasswordNewPasswordSettedNotification::class);
+    Notification::assertSentTo($user, PasswordResetNotification::class);
+    Notification::assertNotSentTo($user, PasswordNewPasswordSettedNotification::class);
 });
 
-\test('password reset link request fails with invalid email', function (): void {
+\test('unknown address receives an indistinguishable reset response', function (): void {
     $response = $this->postJson(Resolver::resolveUrlGenerator()->action(PasswordForgotController::class), [
         'email' => 'nonexistent@example.com',
     ]);
 
-    $response->assertUnprocessable();
-    $response->assertJsonValidationErrors('email');
+    $response->assertNoContent();
 });
 
 \test('password reset link request requires email', function (): void {

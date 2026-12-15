@@ -5,23 +5,21 @@ test.describe('Password reset flow', () => {
         await page.goto('/forgot-password');
 
         await page.getByLabel('Email').fill('nobody@example.com');
-        await page.getByRole('button', { name: 'Send password' }).click();
+        await page.getByRole('button', { name: 'Send reset link' }).click();
 
         await expect(page).toHaveURL(/\/forgot-password/);
     });
 
-    test('forgot password shows validation error for unknown email', async ({
-        page,
-    }) => {
+    test('unknown email receives a generic message', async ({ page }) => {
         await page.goto('/forgot-password');
 
         await page.getByLabel('Email').fill('nobody@example.com');
-        await page.getByRole('button', { name: 'Send password' }).click();
+        await page.getByRole('button', { name: 'Send reset link' }).click();
 
         await expect(
             page
                 .getByRole('alert')
-                .filter({ hasText: /unable|user/i })
+                .filter({ hasText: /If the account exists/i })
                 .first(),
         ).toBeVisible();
     });

@@ -21,7 +21,7 @@ interface LocalMessage extends ChatMessage {
 
 const props = defineProps<{
     conversation?: ChatConversation;
-    activeRun?: AgentRunSnapshot | null;
+    active_run?: AgentRunSnapshot | null;
 }>();
 
 const { t } = useI18n();
@@ -29,6 +29,59 @@ useBoundLocale();
 const { pendingConversationId } = useActiveConversation();
 const page = usePage<SharedProps>();
 
+const allowLookup = ref(false);
+function proposal(text: string) {
+    try {
+        const data = JSON.parse(text.trim().split('\n').at(-1) ?? '');
+        if (
+            !Number.isSafeInteger(data.client_id) ||
+            !Array.isArray(data.items) ||
+            !data.items.length ||
+            data.items.length > 100
+        )
+            return null;
+        const items = [];
+        for (const item of data.items) {
+            const {
+                description,
+                quantity,
+                unit,
+                unit_price_without_vat,
+                vat_rate,
+            } = item;
+            if (
+                ![
+                    description,
+                    quantity,
+                    unit,
+                    unit_price_without_vat,
+                    vat_rate,
+                ].every((v) => typeof v === 'string')
+            )
+                return null;
+            items.push({
+                description,
+                quantity,
+                unit,
+                unit_price_without_vat,
+                vat_rate,
+            });
+        }
+        return { client_id: data.client_id, items };
+    } catch {
+        return null;
+    }
+}
+function review(text: string) {
+    const draft = proposal(text);
+    if (draft && page.props.active_company) {
+        sessionStorage.setItem(
+            'proposal-' + page.props.active_company.id,
+            JSON.stringify(draft),
+        );
+        router.get('/invoices/create', { proposal: 1 });
+    }
+}
 const inputMessage = ref('');
 const messagesContainer = ref<HTMLElement | null>(null);
 const chatTextarea = ref<HTMLTextAreaElement | null>(null);
@@ -64,9 +117,9 @@ function scrollToBottom(): void {
 
 // Suggestion chips — icons are module-level constants so no need for computed.
 const suggestions = [
-    { icon: Sparkles, textKey: 'dashboard.suggestions.inertia' as const },
-    { icon: Sparkles, textKey: 'dashboard.suggestions.route' as const },
-    { icon: Sparkles, textKey: 'dashboard.suggestions.schema' as const },
+    { icon: Sparkles, textKey: 'dashboard.suggestions.reminder' as const },
+    { icon: Sparkles, textKey: 'dashboard.suggestions.description' as const },
+    { icon: Sparkles, textKey: 'dashboard.suggestions.advance' as const },
 ] as const;
 
 function resizeTextarea(): void {
@@ -81,7 +134,7 @@ watch(inputMessage, () => {
 });
 
 const bridge = useAgentRunBridge({
-    initialRun: props.activeRun ?? null,
+    initialRun: props.active_run ?? null,
     onRunStarted: () => {
         // No-op: submitMessage handles the optimistic sidebar insert after
         // bridge.start() resolves, and on mount there is nothing to insert.
@@ -116,8 +169,18 @@ const bridge = useAgentRunBridge({
         currentTool.value = null;
         localProcessing.value = false;
 
+        const pending = pendingConversationId.value;
+        pendingConversationId.value = null;
         if (status === 'completed') {
-            void router.reload({ only: ['conversation', 'active_run'] });
+            if (pending) {
+                router.get('/conversations/' + pending, {}, { replace: true });
+            } else {
+                router.reload({ only: ['conversation', 'active_run'] });
+            }
+        } else if (pending && page.props.conversations) {
+            page.props.conversations = page.props.conversations.filter(
+                (conversation) => conversation.id !== pending,
+            );
         }
     },
     onError: (message) => {
@@ -169,7 +232,7 @@ function applySnapshot(
 }
 
 watch(
-    [() => props.conversation, () => props.activeRun],
+    [() => props.conversation, () => props.active_run],
     ([newConv, newActiveRun]) => {
         applySnapshot(newConv, newActiveRun ?? null);
     },
@@ -213,17 +276,18 @@ async function submitMessage(): Promise<void> {
     try {
         const started = await bridge.start({
             prompt: promptText,
+            readWorkspace: allowLookup.value,
             conversationId: props.conversation?.id ?? null,
         });
 
         // For brand-new conversations, optimistically surface the id in the
         // sidebar and ask AppLayout to highlight it without a full navigation.
-        if (!props.conversation && page.props.conversations) {
+        if (!props.conversation) {
             const title =
                 promptText.length > 35
                     ? `${promptText.slice(0, 35)}...`
                     : promptText;
-            page.props.conversations.unshift({
+            page.props.conversations?.unshift({
                 id: started.conversation_id,
                 title,
                 updated_at: new Date().toISOString(),
@@ -236,10 +300,9 @@ async function submitMessage(): Promise<void> {
             streamingMsgIndex.value >= 0 &&
             streamingMsgIndex.value < localMessages.value.length
         ) {
-            localMessages.value[streamingMsgIndex.value].content =
-                e instanceof Error && e.message
-                    ? e.message
-                    : t('agent.error_generic');
+            localMessages.value[streamingMsgIndex.value].content = t(
+                'agent.error_generic',
+            );
         }
         localProcessing.value = false;
         streamingMsgIndex.value = -1;
@@ -256,9 +319,7 @@ const activeRunSnapshot = computed<AgentRunSnapshot | null>(
 );
 
 onBeforeUnmount(() => {
-    // The bridge composable already registers its own onBeforeUnmount to
-    // abort the polling fetch; nothing to do here. The ref is kept so the
-    // abort lifecycle is in one place.
+    pendingConversationId.value = null;
 });
 
 const isRunActive = computed<boolean>(
@@ -310,7 +371,30 @@ const isRunActive = computed<boolean>(
                         <div
                             class="text-xs text-on-surface-variant whitespace-pre-wrap leading-relaxed"
                         >
-                            <span v-if="msg.content">{{ msg.content }}</span>
+                            <div
+                                v-if="
+                                    msg.content &&
+                                    msg.role === 'assistant' &&
+                                    proposal(msg.content)
+                                "
+                            >
+                                <span>{{
+                                    msg.content
+                                        .trim()
+                                        .split('\n')
+                                        .slice(0, -1)
+                                        .join('\n')
+                                }}</span>
+                                <button
+                                    class="block rounded-lg bg-primary px-4 py-2 text-white"
+                                    @click="review(msg.content)"
+                                >
+                                    {{ t('workspace.review') }}
+                                </button>
+                            </div>
+                            <span v-else-if="msg.content">{{
+                                msg.content
+                            }}</span>
                             <div
                                 v-else-if="
                                     localProcessing && idx === streamingMsgIndex
@@ -395,6 +479,12 @@ const isRunActive = computed<boolean>(
                 @cancel="onCancelRun"
             />
 
+            <label
+                v-if="page.props.active_company"
+                class="mx-auto mb-2 text-xs text-on-surface-variant"
+                ><input type="checkbox" v-model="allowLookup" />
+                {{ t('workspace.share') }}</label
+            >
             <!-- Chat Input form -->
             <form
                 @submit.prevent="submitMessage"
